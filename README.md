@@ -89,7 +89,7 @@ The packaged `.vsix` is written to `dist/`.
 - This private preview (`0.0.3`) is developed and tested primarily on Windows desktop VS Code (`^1.100.0`). macOS, Linux, and remote environments (SSH, WSL, Dev Containers) have not yet been fully verified.
 - VS Code Restricted Mode prevents custom editors from activating; trust the workspace folder to use ParaFlow.
 - Mermaid diagram rendering (currently kept as fenced code source), workspace-wide `[[Wiki link]]` indexing, and custom theme ZIP import/export are not yet included.
-- Licensed under [AGPL-3.0-or-later](LICENSE); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for third-party credits. Redistribution permissions for the bundled Typora theme assets remain under review—this package is for private testing.
+- ParaFlow is licensed under [AGPL-3.0-or-later](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) and [theme and font notices](themes/typora/NOTICE.txt) for credits and applicable terms.
 
 ## Development and feedback
 
@@ -100,5 +100,6 @@ pnpm run typecheck     # TypeScript type checking
 pnpm run build         # Bundle extension host, webview, and editor core
 pnpm test              # Run unit tests and DOM behavior suites
 pnpm run test:host     # Run isolated VS Code host integration tests
-pnpm run test:package  # Package VSIX and run unpacked host verification
+pnpm run package:vsix  # Build the VSIX
+pnpm run test:package  # Install the VSIX and run isolated host tests
 ```

@@ -89,7 +89,7 @@ pnpm run package:vsix
 - 当前为内部预览版（`0.0.3`），主要在 Windows 桌面版 VS Code（`^1.100.0`）上开发与验收；macOS、Linux 及 SSH/WSL/容器等远程环境仍待全面实机验证。
 - VS Code 受限工作区（Restricted Mode）可能阻止自定义编辑器激活，信任对应文件夹后即可正常使用。
 - 暂未内置 Mermaid 图表渲染（保留代码块源码显示）、跨工作区 `[[Wiki 链接]]` 索引及外部自定义主题包导入管理器。
-- 项目采用 [AGPL-3.0-or-later](LICENSE) 许可，第三方组件来源与声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。随附 Typora 主题资源的公开再分发授权仍在核实中，当前构建仅用于内部测试。
+- ParaFlow 采用 [AGPL-3.0-or-later](LICENSE) 许可。第三方资源的来源和适用条款见[第三方声明](THIRD-PARTY-NOTICES.md)及[主题与字体声明](themes/typora/NOTICE.txt)。
 
 ## 开发与反馈
 
@@ -100,5 +100,6 @@ pnpm run typecheck     # TypeScript 类型检查
 pnpm run build         # 构建扩展宿主、Webview 与编辑内核
 pnpm test              # 运行单元测试与 DOM 行为回归
 pnpm run test:host     # 运行隔离 VS Code 宿主集成测试
-pnpm run test:package  # 打包并验证解包安装后的 VSIX
+pnpm run package:vsix  # 构建 VSIX 安装包
+pnpm run test:package  # 安装 VSIX 并在隔离环境中运行宿主测试
 ```

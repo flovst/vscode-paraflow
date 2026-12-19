@@ -4,7 +4,6 @@ GitHub, Newsprint, Night, Pixyll and Whitey adapt the default themes
 bundled with Typora 1.9.5 for the VS Code editor and reading views.
 Upstream project: https://github.com/typora/typora-default-themes
 The original styles and fonts retain their respective copyrights.
-Redistribution permission for the exact theme versions remains unconfirmed.
 
 Newsprint references Eric Meyer's CSS reset v2.0 (public domain).
 https://meyerweb.com/eric/tools/css/reset/
