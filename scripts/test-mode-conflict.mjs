@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { Window } from 'happy-dom';
+const w = new Window({settings:{enableJavaScriptEvaluation:true,disableCSSFileLoading:true}});
+w.document.body.innerHTML = '<div id="editor"></div><div id="conflict"><button id="reload"></button><button id="recover"></button><button id="compare"></button></div>';
+const messages = [];
+w.acquireVsCodeApi = () => ({postMessage:m=>messages.push(m), setState(){}, getState:()=>({draft:{base:'old',text:'unsent'}})});
+w.ParaFlowEditor = w.eval(await fs.readFile('dist/editor-core.js','utf8')+'\nParaFlowEditor;');
+w.eval(await fs.readFile('dist/webview.js','utf8'));
+const send = data => w.dispatchEvent(new w.MessageEvent('message',{data}));
+send({type:'snapshot',text:'external',version:2,eol:'\n'});
+send({type:'switchMode',mode:'ReadingView',requestId:77});
+await new Promise(resolve=>setTimeout(resolve,60));
+assert.ok(messages.some(m=>m.type==='modeRejected' && m.requestId===77 && m.error.includes('草稿')), JSON.stringify(messages));
+assert.ok(!messages.some(m=>m.type==='edit'||m.mode==='ReadingView'));
+assert.equal(w.document.querySelector('#reload').disabled,true);
+await w.happyDOM.close();
+console.log('Mode conflict passed: rejected immediately, draft protected.');

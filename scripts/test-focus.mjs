@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { Window } from 'happy-dom';
+const bundled = await build({ entryPoints: ['src/webview/focus.ts'], bundle: true, format: 'iife', globalName: 'FocusAdapter', write: false });
+const window = new Window({ settings: { enableJavaScriptEvaluation: true } });
+const document = window.document;
+document.body.innerHTML = '<main><input id="cell"><input id="search"></main><button id="outside">Outside</button>';
+const root = document.querySelector('main'), cell = document.querySelector('#cell'), search = document.querySelector('#search'), outside = document.querySelector('#outside');
+let focused = true;
+document.hasFocus = () => focused;
+const stop = window.eval(bundled.outputFiles[0].text + '\nFocusAdapter;').retainWebviewFocus(root);
+cell.focus();
+cell.blur(); // Native iframe activation has cleared its inner target.
+window.dispatchEvent(new window.Event('focus'));
+await Promise.resolve();
+assert.equal(document.activeElement, cell, 'activation restores the editing target without another click');
+cell.blur();
+window.dispatchEvent(new window.Event('focus'));
+search.focus(); // A new pointer/default focus action wins over restoration.
+await Promise.resolve();
+assert.equal(document.activeElement, search, 'new search focus is not stolen');
+search.blur(); window.dispatchEvent(new window.Event('focus'));
+await Promise.resolve();
+assert.equal(document.activeElement, search, 'search input is also restored');
+outside.focus(); outside.blur(); window.dispatchEvent(new window.Event('focus'));
+await Promise.resolve();
+assert.equal(document.activeElement, document.body, 'leaving the editor clears its restore target');
+cell.focus(); cell.blur(); focused = false;
+window.dispatchEvent(new window.Event('focus')); await Promise.resolve();
+assert.equal(document.activeElement, document.body, 'inactive windows cannot steal focus');
+focused = true; cell.focus(); cell.remove(); window.dispatchEvent(new window.Event('focus'));
+await Promise.resolve();
+assert.equal(document.activeElement, document.body, 'detached controls are ignored');
+search.focus(); search.blur(); window.dispatchEvent(new window.Event('focus')); stop();
+await Promise.resolve();
+assert.equal(document.activeElement, document.body, 'dispose cancels queued restoration');
+await window.happyDOM.close();
+console.log('Webview focus regression: activation, new pointer target, search, outside focus, inactive/detached/disposed targets passed.');

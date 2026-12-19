@@ -1,0 +1,62 @@
+# Views, search, and VS Code integration
+
+[Documentation](../../README.md) · [中文](../zh-CN/views-and-integration.zh.md)
+
+ParaFlow provides three views inside a single VS Code tab while delegating file storage, undo/redo history, Auto Save, and conflict comparison to VS Code's native `TextDocument`.
+
+- **LivePreview:** the default structured editor for paragraphs, lists, tables, math, and code blocks.
+- **ReadingView:** a read-only rendered view that prevents accidental edits or task toggles while preserving selection, copying, link navigation, and full-source search.
+- **SourceMode:** a Typora-inspired source view sharing the same editor instance as LivePreview—complete with body-aligned compact line numbers, continuous active-line highlighting, whitespace indicators, and syntax highlighting. You can also open an independent native VS Code text editor side by side via **Open VS Code Source Beside**.
+
+## Switching views and status bar menus
+
+<video src="../assets/videos/views/change-view.mp4" controls=""></video>
+
+When focus is inside the ParaFlow document canvas, two shortcuts switch across all six view transitions in milliseconds while preserving scroll position and caret selection:
+
+| Current view | Press `Ctrl + /` | Press `Ctrl + E` |
+| --- | --- | --- |
+| LivePreview | SourceMode | ReadingView |
+| ReadingView | SourceMode | LivePreview |
+| SourceMode | LivePreview | ReadingView |
+
+> Shortcuts are scoped strictly to ParaFlow content focus: pressing `Ctrl + E` or `Ctrl + /` inside the Find widget, Quick Open, the integrated terminal, or a regular VS Code text editor preserves VS Code's native bindings.
+
+**Status bar and bottom-right menus**
+
+![Status bar mode and statistics popup menus](../assets/images/status-menus.png)
+
+VS Code's right status bar shows the current line/column (in LivePreview and SourceMode), **document statistics**, and the **active view mode**. Clicking either the statistics item or mode item opens a compact menu at the bottom-right corner of the active editor pane (keyboard-navigable with arrow keys, `Home`/`End`, `Enter`, and `Escape`):
+
+- **Statistics:** computed from the full Markdown source and cached per document version. In `auto` mode, documents containing Han characters display non-whitespace character counts, while alphabetic documents display word counts; the menu lists estimated reading minutes, source lines, words, and characters simultaneously. Non-empty selections display as `selection / total unit`.
+- **Display mode:** marks the active view and shortcuts for one-click switching.
+
+## Full-source search and clipboard paste
+
+<video src="../assets/videos/views/search-and-themes.mp4" controls=""></video>
+
+- **Full-source search (`Ctrl + F`):** searches the complete underlying Markdown source across all three views (with regex, case sensitivity, and replace in editable views). Matches locate offscreen content in long files, hidden comments, folded Callouts (auto-expanded on navigation), and Markdown/HTML tables (temporarily revealing matched table source and restoring the rendered table afterward).
+- **Copy and paste:** LivePreview defaults to `smart` paste to preserve rich text and Markdown structure, whereas SourceMode defaults to `exact` plain-text paste; each view can be configured independently.
+
+## Native file sync, input safety, and external open
+
+- **Set as default Markdown editor:** click the **Text Editor / ParaFlow** dropdown on the right side of the breadcrumb bar (or run **View: Reopen Editor With…**) and select **Set Default for '\*.md'**.
+  ![Set ParaFlow as default Markdown editor](../assets/images/default-editor-picker.png)
+- **Save, undo history, and conflict protection:** `Ctrl + S`, `Ctrl + Z`, and `Ctrl + Y` / `Ctrl + Shift + Z` bridge directly to VS Code's native save lifecycle and undo stack, respecting your `files.autoSave` setting. If an external change creates a concurrent version conflict, ParaFlow pauses editing rather than overwriting silently, saves your draft copy, and opens VS Code's native Diff editor to compare changes.
+- **Unfinished IME recovery:** if a window closes mid-composition before the OS emits `compositionend`, pending preedit text and the starting source snapshot are saved to workspace storage (`pending-input`). Reopening the file offers **ParaFlow: Recover Unfinished Input** so you can inspect or copy the pending text without corrupting the Markdown file.
+- **Open in system default application (`Ctrl + Shift + O`):** flushes pending edits, saves dirty local Markdown files, and opens the document in your OS default Markdown application (such as Typora); use **Export Local Markdown Copy and Open** from the tab `...` menu to write an independent UTF-8 copy instead.
+
+## Settings
+
+Search Settings for `@ext:flovst.paraflow` under **SourceMode**, **Tables and Content**, and **Status Bar**:
+
+| Group | Key settings | Purpose |
+| --- | --- | --- |
+| SourceMode | `paraflow.source.lineNumbers`, `lineNumberStyle`, `lineNumberPosition` | Toggle source line numbers, choose `compact` (current line and multiples of 10) or `all`, and align to `body-left` or `editor-left` |
+| SourceMode | `paraflow.source.activeLine`, `whitespace`, `newlineMarkers`, `indentGuides`, `tabSize`, `scrollLimit` | Configure continuous active-line highlight, visible whitespace, newline markers, indent guides, tab width, and end-of-file scroll limit |
+| Tables and Content | `paraflow.paste.livePreview`, `paraflow.paste.source`, `closeCodeFences` | Configure `smart` vs. `exact` paste per view and auto-closing unfinished code fences |
+| Status Bar | `paraflow.statistics.enabled`, `statistics.metric`, `mode.enabled`, `mode.display` | Toggle statistics and mode status items, pick the primary metric (`auto` / `characters` / `words` / `lines` / `minutes`), and choose icon/text display |
+
+## Examples
+
+Open the [Markdown syntax showcase](../examples/showcase.en.md), switch across all three views with `Ctrl + E` and `Ctrl + /`, select mixed text to check `selection / total` statistics, or run **Open VS Code Source Beside** from the tab `...` menu for synchronized dual-pane editing.

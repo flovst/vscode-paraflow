@@ -1,0 +1,779 @@
+{
+  "name": "paraflow",
+  "displayName": "ParaFlow",
+  "version": "0.0.3",
+  "description": "A source-backed Markdown editor with ParaFlow structured editing.",
+  "publisher": "flovst",
+  "icon": "assets/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/flovst/vscode-paraflow.git"
+  },
+  "homepage": "https://github.com/flovst/vscode-paraflow",
+  "bugs": {
+    "url": "https://github.com/flovst/vscode-paraflow/issues"
+  },
+  "keywords": [
+    "markdown",
+    "live preview",
+    "editor",
+    "writing",
+    "paraflow"
+  ],
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onCustomEditor:paraflow.editor"
+  ],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "paraflow.editor",
+        "displayName": "ParaFlow",
+        "selector": [
+          {
+            "filenamePattern": "*.md"
+          },
+          {
+            "filenamePattern": "*.markdown"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "paraflow.source",
+        "title": "%paraflow.source.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.sourceBeside",
+        "title": "%paraflow.sourceBeside.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.find",
+        "title": "%paraflow.find.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.save",
+        "title": "%paraflow.save.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.undo",
+        "title": "%paraflow.undo.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.redo",
+        "title": "%paraflow.redo.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.recoverInput",
+        "title": "%paraflow.recoverInput.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.live",
+        "title": "%paraflow.live.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.reading",
+        "title": "%paraflow.reading.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.toggleSource",
+        "title": "%paraflow.toggleSource.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.toggleReading",
+        "title": "%paraflow.toggleReading.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.chooseMode",
+        "title": "%paraflow.chooseMode.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.chooseStatistic",
+        "title": "%paraflow.chooseStatistic.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.chooseTheme",
+        "title": "%paraflow.chooseTheme.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.openExternal",
+        "title": "%paraflow.openExternal.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.openSettings",
+        "title": "%paraflow.openSettings.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.exportCopy",
+        "title": "%paraflow.exportCopy.title%",
+        "category": "ParaFlow"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "paraflow.source",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@0"
+        },
+        {
+          "command": "paraflow.sourceBeside",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@1"
+        },
+        {
+          "command": "paraflow.find",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@2"
+        },
+        {
+          "command": "paraflow.save",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@3"
+        },
+        {
+          "command": "paraflow.undo",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@4"
+        },
+        {
+          "command": "paraflow.redo",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@5"
+        },
+        {
+          "command": "paraflow.recoverInput",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@6"
+        },
+        {
+          "command": "paraflow.live",
+          "when": "paraflow.active",
+          "group": "paraflowModes@0"
+        },
+        {
+          "command": "paraflow.reading",
+          "when": "paraflow.active",
+          "group": "paraflowModes@1"
+        },
+        {
+          "command": "paraflow.chooseMode",
+          "when": "paraflow.active",
+          "group": "paraflowModes@2"
+        },
+        {
+          "command": "paraflow.chooseTheme",
+          "when": "paraflow.active",
+          "group": "paraflowModes@3"
+        },
+        {
+          "command": "paraflow.openExternal",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@12"
+        },
+        {
+          "command": "paraflow.openSettings",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@99"
+        },
+        {
+          "command": "paraflow.exportCopy",
+          "when": "activeCustomEditorId == paraflow.editor",
+          "group": "paraflow@12"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "paraflow.source",
+          "when": "activeCustomEditorId == paraflow.editor"
+        },
+        {
+          "command": "paraflow.sourceBeside",
+          "when": "activeCustomEditorId == paraflow.editor"
+        },
+        {
+          "command": "paraflow.find",
+          "when": "activeCustomEditorId == paraflow.editor"
+        },
+        {
+          "command": "paraflow.save",
+          "when": "activeCustomEditorId == paraflow.editor"
+        },
+        {
+          "command": "paraflow.undo",
+          "when": "activeCustomEditorId == paraflow.editor"
+        },
+        {
+          "command": "paraflow.redo",
+          "when": "activeCustomEditorId == paraflow.editor"
+        },
+        {
+          "command": "paraflow.recoverInput",
+          "when": "activeCustomEditorId == paraflow.editor"
+        },
+        {
+          "command": "paraflow.live",
+          "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.reading",
+          "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.toggleSource",
+          "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.toggleReading",
+          "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.chooseMode",
+          "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.chooseStatistic",
+          "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.chooseTheme",
+          "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.openExternal",
+          "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.exportCopy",
+          "when": "paraflow.active"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "paraflow.undo",
+          "when": "webviewId == paraflow.editor && webviewSection == editor",
+          "group": "paraflow@0"
+        },
+        {
+          "command": "paraflow.redo",
+          "when": "webviewId == paraflow.editor && webviewSection == editor",
+          "group": "paraflow@1"
+        },
+        {
+          "command": "paraflow.find",
+          "when": "webviewId == paraflow.editor && webviewSection == editor",
+          "group": "paraflow@2"
+        },
+        {
+          "command": "paraflow.source",
+          "when": "webviewId == paraflow.editor && webviewSection == editor",
+          "group": "paraflow@3"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "paraflow.toggleSource",
+        "key": "ctrl+/",
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+      },
+      {
+        "command": "paraflow.toggleReading",
+        "key": "ctrl+e",
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+      },
+      {
+        "command": "paraflow.openExternal",
+        "key": "ctrl+shift+o",
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+      }
+    ],
+    "configuration": [
+      {
+        "id": "paraflow.appearance",
+        "title": "%paraflow.group.appearance%",
+        "order": 1,
+        "properties": {
+          "paraflow.theme": {
+            "type": "string",
+            "enum": [
+              "vscode",
+              "github",
+              "newsprint",
+              "night",
+              "pixyll",
+              "whitey"
+            ],
+            "default": "vscode",
+            "description": "%paraflow.theme.description%",
+            "scope": "resource",
+            "order": 1
+          },
+          "paraflow.appearance.fontFamily": {
+            "default": "",
+            "description": "%paraflow.appearance.fontFamily.description%",
+            "type": "string",
+            "scope": "resource",
+            "order": 2
+          },
+          "paraflow.appearance.fontSize": {
+            "default": null,
+            "description": "%paraflow.appearance.fontSize.description%",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 10,
+            "maximum": 48,
+            "scope": "resource",
+            "order": 3
+          },
+          "paraflow.appearance.fontWeight": {
+            "default": null,
+            "description": "%paraflow.appearance.fontWeight.description%",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 100,
+            "maximum": 900,
+            "scope": "resource",
+            "order": 4
+          },
+          "paraflow.appearance.contentWidth": {
+            "default": null,
+            "description": "%paraflow.appearance.contentWidth.description%",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 280,
+            "maximum": 2400,
+            "scope": "resource",
+            "order": 5
+          },
+          "paraflow.appearance.lineHeight": {
+            "default": null,
+            "description": "%paraflow.appearance.lineHeight.description%",
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 3,
+            "scope": "resource",
+            "order": 6
+          },
+          "paraflow.appearance.accentColor": {
+            "default": "",
+            "description": "%paraflow.appearance.accentColor.description%",
+            "type": "string",
+            "pattern": "^(#[a-fA-F0-9]{6})?$",
+            "scope": "resource",
+            "order": 7
+          },
+          "paraflow.lists.markerStyle": {
+            "default": "layered",
+            "description": "%paraflow.lists.markerStyle.description%",
+            "type": "string",
+            "enum": [
+              "layered",
+              "disc",
+              "circle",
+              "square"
+            ],
+            "scope": "resource",
+            "order": 8
+          }
+        }
+      },
+      {
+        "id": "paraflow.editing",
+        "title": "%paraflow.group.editing%",
+        "order": 2,
+        "properties": {
+          "paraflow.editing.disableSelectedTextDrag": {
+            "default": true,
+            "description": "%paraflow.editing.disableSelectedTextDrag.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 1
+          },
+          "paraflow.editing.hideCaretWhileDragSelecting": {
+            "default": true,
+            "description": "%paraflow.editing.hideCaretWhileDragSelecting.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 2
+          },
+          "paraflow.editing.linkClickAction": {
+            "default": "edit",
+            "description": "%paraflow.editing.linkClickAction.description%",
+            "type": "string",
+            "enum": [
+              "edit",
+              "open"
+            ],
+            "scope": "resource",
+            "order": 3
+          },
+          "paraflow.editing.paragraphIndent": {
+            "default": false,
+            "description": "%paraflow.editing.paragraphIndent.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 4
+          },
+          "paraflow.editing.paragraphSpacing": {
+            "default": null,
+            "description": "%paraflow.editing.paragraphSpacing.description%",
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 5,
+            "scope": "resource",
+            "order": 5
+          },
+          "paraflow.editing.htmlBreakMarkers": {
+            "default": true,
+            "description": "%paraflow.editing.htmlBreakMarkers.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 6
+          },
+          "paraflow.editing.calloutStyle": {
+            "default": "default",
+            "description": "%paraflow.editing.calloutStyle.description%",
+            "type": "string",
+            "enum": [
+              "default",
+              "obsidian"
+            ],
+            "scope": "resource",
+            "order": 7
+          },
+          "paraflow.editing.detailsHoverBackground": {
+            "default": true,
+            "description": "%paraflow.editing.detailsHoverBackground.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 8
+          }
+        }
+      },
+      {
+        "id": "paraflow.content",
+        "title": "%paraflow.group.content%",
+        "order": 3,
+        "properties": {
+          "paraflow.tables.wordWrap": {
+            "default": true,
+            "description": "%paraflow.tables.wordWrap.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 1
+          },
+          "paraflow.tables.confirmMerge": {
+            "default": true,
+            "description": "%paraflow.tables.confirmMerge.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 2
+          },
+          "paraflow.codeBlocks.wordWrap": {
+            "default": true,
+            "description": "%paraflow.codeBlocks.wordWrap.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 3
+          },
+          "paraflow.codeBlocks.lineNumbers": {
+            "default": true,
+            "description": "%paraflow.codeBlocks.lineNumbers.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 4
+          },
+          "paraflow.codeBlocks.languageLabel": {
+            "default": "bottom-right",
+            "description": "%paraflow.codeBlocks.languageLabel.description%",
+            "type": "string",
+            "enum": [
+              "off",
+              "top-right",
+              "bottom-right"
+            ],
+            "scope": "resource",
+            "order": 5
+          },
+          "paraflow.images.center": {
+            "default": true,
+            "description": "%paraflow.images.center.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 6
+          },
+          "paraflow.images.revealSource": {
+            "default": true,
+            "description": "%paraflow.images.revealSource.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 7
+          },
+          "paraflow.comments.display": {
+            "default": "editing",
+            "description": "%paraflow.comments.display.description%",
+            "type": "string",
+            "enum": [
+              "editing",
+              "always"
+            ],
+            "scope": "resource",
+            "order": 8
+          },
+          "paraflow.paste.source": {
+            "default": "exact",
+            "description": "%paraflow.paste.source.description%",
+            "type": "string",
+            "enum": [
+              "exact",
+              "smart"
+            ],
+            "scope": "resource",
+            "order": 9
+          },
+          "paraflow.paste.livePreview": {
+            "default": "smart",
+            "description": "%paraflow.paste.livePreview.description%",
+            "type": "string",
+            "enum": [
+              "exact",
+              "smart"
+            ],
+            "scope": "resource",
+            "order": 10
+          },
+          "paraflow.paste.closeCodeFences": {
+            "default": false,
+            "description": "%paraflow.paste.closeCodeFences.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 11
+          }
+        }
+      },
+      {
+        "id": "paraflow.source",
+        "title": "%paraflow.group.source%",
+        "order": 4,
+        "properties": {
+          "paraflow.source.activeLine": {
+            "default": true,
+            "description": "%paraflow.source.activeLine.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 1
+          },
+          "paraflow.source.whitespace": {
+            "default": false,
+            "description": "%paraflow.source.whitespace.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 2
+          },
+          "paraflow.source.newlineMarkers": {
+            "default": false,
+            "description": "%paraflow.source.newlineMarkers.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 3
+          },
+          "paraflow.source.indentGuides": {
+            "default": false,
+            "description": "%paraflow.source.indentGuides.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 4
+          },
+          "paraflow.source.lineNumbers": {
+            "default": true,
+            "description": "%paraflow.source.lineNumbers.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 5
+          },
+          "paraflow.source.lineNumberStyle": {
+            "default": "compact",
+            "description": "%paraflow.source.lineNumberStyle.description%",
+            "type": "string",
+            "enum": [
+              "compact",
+              "all"
+            ],
+            "scope": "resource",
+            "order": 6
+          },
+          "paraflow.source.lineNumberPosition": {
+            "default": "body-left",
+            "description": "%paraflow.source.lineNumberPosition.description%",
+            "type": "string",
+            "enum": [
+              "body-left",
+              "editor-left"
+            ],
+            "scope": "resource",
+            "order": 7
+          },
+          "paraflow.source.tabSize": {
+            "default": null,
+            "description": "%paraflow.source.tabSize.description%",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 8,
+            "scope": "resource",
+            "order": 8
+          },
+          "paraflow.source.scrollLimit": {
+            "default": true,
+            "description": "%paraflow.source.scrollLimit.description%",
+            "type": "boolean",
+            "scope": "resource",
+            "order": 9
+          }
+        }
+      },
+      {
+        "id": "paraflow.status",
+        "title": "%paraflow.group.status%",
+        "order": 5,
+        "properties": {
+          "paraflow.statistics.enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "%paraflow.statistics.enabled.description%",
+            "scope": "window",
+            "order": 1
+          },
+          "paraflow.statistics.metric": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "characters",
+              "words",
+              "lines",
+              "minutes"
+            ],
+            "default": "auto",
+            "description": "%paraflow.statistics.metric.description%",
+            "scope": "window",
+            "order": 2
+          },
+          "paraflow.mode.enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "%paraflow.mode.enabled.description%",
+            "scope": "window",
+            "order": 3
+          },
+          "paraflow.mode.display": {
+            "type": "string",
+            "enum": [
+              "text",
+              "icon",
+              "iconAndText"
+            ],
+            "default": "iconAndText",
+            "description": "%paraflow.mode.display.description%",
+            "scope": "window",
+            "order": 4
+          }
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node build/build.mjs",
+    "test": "node scripts/test.mjs",
+    "test:host": "node scripts/test-host.mjs",
+    "test:package": "node scripts/test-package.mjs",
+    "package:vsix": "node scripts/package.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.0",
+    "@codemirror/lang-cpp": "6.0.3",
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-html": "6.4.12",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
+    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/language": "^6.12.4",
+    "@codemirror/search": "^6.7.1",
+    "@codemirror/state": "^6.7.1",
+    "@codemirror/view": "^6.43.9",
+    "@lezer/common": "1.5.2",
+    "@lezer/highlight": "1.2.3",
+    "@lezer/markdown": "1.7.2",
+    "@vscode/codicons": "0.0.46-24",
+    "entities": "6.0.1",
+    "github-slugger": "^2.0.0",
+    "katex": "0.16.47",
+    "micromark-util-decode-string": "2.0.1",
+    "rehype-sanitize": "^6.0.0",
+    "rehype-slug": "^6.0.0",
+    "rehype-stringify": "^10.0.1",
+    "remark-frontmatter": "^5.0.0",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
+    "unified": "^11.0.5",
+    "yaml": "2.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.17",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^3.7.1",
+    "esbuild": "0.25.12",
+    "happy-dom": "^20.14.0",
+    "typescript": "^5.9.3"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ]
+}

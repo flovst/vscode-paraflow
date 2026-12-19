@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "typora-github",
+  "name": "Typora GitHub",
+  "origin": "imported",
+  "colorScheme": "adaptive",
+  "colorSchemeVariants": "host-class",
+  "converterVersion": "11",
+  "sourceEntry": "github.css",
+  "sourceVersion": "1.9.5",
+  "sourceApp": "Typora",
+  "sourcePackage": "Typora default themes",
+  "packageId": "typora-default"
+}

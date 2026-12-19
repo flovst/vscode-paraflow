@@ -1,0 +1,42 @@
+# 代码块
+
+[文档索引](../../README.zh.md) · [English](../EN/code-blocks.en.md)
+
+ParaFlow 为围栏代码块（Fenced Code Blocks）提供：
+
+- 自动隐藏首尾 ` ``` ` 围栏标记，避免误删边界
+- 代码块内独立行号显示
+- 长代码行自动折行或横向滚动切换
+- 右下角（或右上角）语言标识与快捷切换控件
+- 语法高亮、代码复制与智能粘贴围栏补全
+
+## 使用
+
+<video src="../assets/videos/codeblock/create.mp4" controls=""></video>
+
+在 LivePreview 空行输入 ` ``` ` 加语言名称（如 ` ```typescript `）并回车即可创建代码块。创建后三反引号围栏自动隐藏，可通过代码块角落的语言标签查看或更改语法高亮语言，也可按 `Ctrl + /` 切换到 SourceMode 直接编辑围栏源码。
+
+**自动折行显示**
+
+![代码块自动折行与语言标签](../assets/images/codeblock-wrap.png)
+
+开启自动折行（默认开启）时，超长代码行会在代码块容器内自动换为多行显示，行为与 VS Code 编辑器的 Word Wrap 一致；关闭后则显示横向滚动条。
+
+> 说明：当前版本尚未内置 Mermaid 图表渲染服务，`mermaid` 代码块在各视图中均保留为标准代码块源码展示。
+
+## 设置
+
+在 VS Code 设置 `@ext:flovst.paraflow` 的 **表格与内容** 分组中调整：
+
+| 设置项 | 用途 |
+| --- | --- |
+| `paraflow.codeBlocks.lineNumbers` | 显示代码块行号（默认开启） |
+| `paraflow.codeBlocks.wordWrap` | 代码块内长行自动折行（默认开启） |
+| `paraflow.codeBlocks.languageLabel` | 代码语言标签位置：`bottom-right`（默认右下角）、`top-right`（右上角）或 `off`（隐藏） |
+| `paraflow.paste.closeCodeFences` | 智能粘贴时自动补全未闭合的代码围栏（默认关闭） |
+
+代码块底色、边框与等宽字体随当前[正文主题](themes.zh.md)切换；粘贴行为详见[视图、搜索与 VS Code 集成](views-and-integration.zh.md)。
+
+## 示例
+
+打开 [Markdown 语法展示](../examples/showcase.zh.md) 的“代码块”一节，查看行号、语法高亮、语言标签与长行折行效果。

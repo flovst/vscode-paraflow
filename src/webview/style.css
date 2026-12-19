@@ -1,0 +1,209 @@
+:root {
+  color-scheme: light;
+  --paraflow-font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --paraflow-task-border: var(--vscode-checkbox-border, #7d8590);
+  --paraflow-task-accent: var(--vscode-textLink-foreground, #0969da);
+  --paraflow-background: var(--vscode-editor-background, #ffffff);
+  --paraflow-foreground: var(--vscode-editor-foreground, #24292f);
+  --paraflow-accent: var(--vscode-textLink-foreground, #0969da);
+}
+/* VS Code tokens live on body. Resolve table colors there rather than using
+   the browser's high-contrast ButtonBorder fallback. */
+body:not([data-content-theme]), body[data-content-theme="vscode"] {
+  --paraflow-table-border: var(--vscode-contrastBorder, var(--vscode-widget-border, color-mix(in srgb, var(--vscode-editor-foreground) 20%, var(--vscode-editor-background))));
+  --paraflow-table-alternate: color-mix(in srgb, var(--vscode-editor-foreground) 3%, var(--vscode-editor-background));
+}
+#editor .paraflow-table-toolbar {
+  color: color-mix(in srgb, var(--paraflow-foreground) 60%, var(--paraflow-background));
+}
+#editor .paraflow-table-toolbar-align {
+  border-inline-start-color: color-mix(in srgb, var(--paraflow-foreground) 12%, var(--paraflow-background));
+}
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) #editor .paraflow-table-toolbar { color: var(--paraflow-foreground); }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) #editor .paraflow-table-toolbar-align { border-inline-start-color: var(--paraflow-foreground); }
+#editor .paraflow-table-menu-panel {
+  color: var(--vscode-menu-foreground, var(--paraflow-foreground));
+  background: var(--vscode-menu-background, var(--paraflow-background));
+  border-color: var(--vscode-menu-border, var(--paraflow-table-border));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, #0002);
+}
+#editor .paraflow-table-actions [data-table-panel=more] > .paraflow-table-action-group { border-block-start-color: var(--vscode-menu-separatorBackground, var(--paraflow-table-border)); }
+#editor .paraflow-table-menu-panel input[type=number] {
+  color: var(--vscode-input-foreground, var(--paraflow-foreground));
+  background: var(--vscode-input-background, var(--paraflow-background));
+  border-color: var(--vscode-input-border, var(--paraflow-table-border));
+}
+#editor .paraflow-table-action-group > button:not([role=menuitem]):not([role=menuitemcheckbox]) {
+  color: var(--vscode-button-secondaryForeground, var(--paraflow-foreground));
+  background: var(--vscode-button-secondaryBackground, transparent);
+  border-color: var(--paraflow-table-border);
+}
+#editor .paraflow-table-menu-panel button:is([role=menuitem], [role=menuitemcheckbox]) { background: transparent; color: inherit; }
+#editor .paraflow-table-menu-panel button:is([role=menuitem], [role=menuitemcheckbox]):enabled:is(:hover, :focus-visible) {
+  background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground, #8882));
+  color: var(--vscode-menu-selectionForeground, inherit);
+}
+#editor .paraflow-table-toolbar-group > button:enabled:is(:hover, :focus-visible),
+#editor .paraflow-table-menu-trigger:is(:hover, :focus-visible) { background: var(--vscode-toolbar-hoverBackground, #8882); }
+body.vscode-dark, body.vscode-high-contrast { color-scheme: dark; }
+#editor .paraflow-list-marker input { color: var(--paraflow-foreground); }
+html, body { height: 100%; padding: 0; margin: 0; overflow: hidden; }
+body { display: flex; flex-direction: column; font-family: var(--vscode-font-family, 'Segoe UI', sans-serif); color: var(--paraflow-foreground); background: var(--paraflow-background); }
+button { cursor: pointer; border: 1px solid transparent; border-radius: 5px; padding: 5px 10px; font: inherit; color: inherit; background: transparent; }
+button:hover { background: var(--vscode-toolbar-hoverBackground, #8882); }
+button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0969da); outline-offset: 2px; }
+#editor { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.paraflow-mode-surface { height: 100%; min-height: 0; }
+#editor .cm-editor { height: 100%; background: var(--paraflow-background); color: var(--paraflow-foreground); font-size: var(--paraflow-font-size, 16px); }
+#editor .cm-scroller { overflow: auto; font-family: var(--paraflow-font-family); line-height: var(--paraflow-document-line-height, 1.75); }
+#editor .cm-content { max-width: calc(var(--paraflow-document-width, 792px) + 88px); margin: 0 auto; box-sizing: border-box; padding: 36px 44px 160px; min-width: 0; flex: 1; }
+#editor .cm-cursor { border-left-color: var(--paraflow-foreground); }
+/* CM's projected selection layer sits ABOVE text. Keep its translucent core
+   paint; an opaque VS Code token here hides the selected glyphs. */
+#editor .cm-selectionLayer:not(.paraflow-list-selection-layer) .cm-selectionBackground { background: var(--vscode-editor-inactiveSelectionBackground, #0969da20); }
+#editor .cm-focused .cm-selectionLayer:not(.paraflow-list-selection-layer) .cm-selectionBackground { background: var(--vscode-editor-selectionBackground, #0969da30); }
+#editor .cm-focused { outline: none; }
+#editor a { color: var(--paraflow-accent); }
+#editor .paraflow-document-search-box {
+  width: min(calc(100% - 16px), 560px);
+  border-radius: 3px;
+  background: var(--vscode-editorWidget-background, var(--paraflow-background));
+  color: var(--vscode-editorWidget-foreground, var(--paraflow-foreground));
+  border-color: var(--vscode-editorWidget-border, var(--vscode-contrastBorder, #8884));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, #0002);
+  font-family: var(--vscode-font-family, 'Segoe UI', sans-serif);
+}
+#editor .paraflow-document-search-field {
+  border-radius: 2px;
+  background: var(--vscode-input-background, transparent);
+  color: var(--vscode-input-foreground, inherit);
+  border-color: var(--vscode-input-border, transparent);
+}
+#editor .paraflow-document-search-field:focus-within { border-color: var(--vscode-focusBorder); }
+#editor .paraflow-document-search input { min-width: 110px; }
+#editor .paraflow-document-search button:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground, #8882); }
+#conflict { flex: 0 0 auto; background: var(--vscode-inputValidation-warningBackground, #fff8c5); color: var(--vscode-editor-foreground, #24292f); padding: 10px 18px; border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, #d4a72c); }
+[hidden] { display: none !important; }
+@media (max-width: 620px) { button { padding: 5px; } #editor .cm-content { padding: 24px 18px 100px; } }
+#editor { position: relative; }
+.paraflow-reading { box-sizing: border-box; height: 100%; overflow: auto; outline: none; padding: 36px 44px 160px; font-family: var(--paraflow-font-family); font-size: var(--paraflow-font-size, 16px); line-height: var(--paraflow-document-line-height, 1.75); user-select: text; }
+.paraflow-reading article { max-width: var(--paraflow-document-width, 792px); margin: 0 auto; }
+.paraflow-reading .paraflow-document-search { position: absolute; inset-block-start: 4px; inset-inline: 0; z-index: 10; }
+.paraflow-reading table { border-collapse: collapse; width: 100%; }
+.paraflow-reading th, .paraflow-reading td { border: 1px solid var(--paraflow-table-border); padding: var(--paraflow-table-cell-padding, 6px 12px); }
+.paraflow-reading img { max-width: 100%; }
+.paraflow-reading pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paraflow-code-background, var(--vscode-textCodeBlock-background, #8881)); padding: 12px; }
+.paraflow-reading .reading-search-source { position: absolute; top: 40px; inset-inline: 44px; margin: 0; z-index: 5; border: 1px solid var(--vscode-focusBorder); background: var(--vscode-editorWidget-background); font-size: 13px; }
+.paraflow-reading .reading-search-match { outline: 1px solid var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder)); outline-offset: 2px; }
+.paraflow-reading mark { background: var(--vscode-editor-findMatchBackground, #ffcc6655); color: inherit; }
+.paraflow-reading ::selection { background: var(--vscode-editor-selectionBackground); color: var(--vscode-editor-selectionForeground, inherit); }
+body.vscode-high-contrast .paraflow-reading ::selection,
+body.vscode-high-contrast-light .paraflow-reading ::selection { background: var(--vscode-editor-foreground); color: var(--vscode-editor-background); }
+@media (max-width: 620px) { .paraflow-reading { padding: 24px 18px 100px; } }
+.paraflow-reading [data-md-task] { display: inline-block; width: 1em; height: 1em; border: 1px solid var(--vscode-checkbox-border, #8886); border-radius: 3px; vertical-align: -.12em; margin-inline-end: .45em; }
+.paraflow-reading [data-md-task=checked] { background: var(--vscode-checkbox-background, #8882); }
+.paraflow-reading [data-md-task=checked]::after { content: '✓'; display: block; line-height: 1; text-align: center; color: var(--vscode-checkbox-foreground, currentColor); }
+.paraflow-reading table { margin-block: 1em; }
+
+.paraflow-reading article ul > li:has(> [data-md-task]),
+.paraflow-reading article ul > li:has(> p > [data-md-task]) { list-style: none; }
+.paraflow-reading article ul > li:has(> [data-md-task])::before,
+.paraflow-reading article ul > li:has(> p > [data-md-task])::before { display: none; }
+.paraflow-reading article ul > li > [data-md-task],
+.paraflow-reading article ul > li > p > [data-md-task] {
+  position: absolute; inset-inline-end: calc(100% + .5em);
+  inset-block-start: calc(var(--paraflow-list-padding-start, 0px) + (1lh - 1em) / 2);
+  margin: 0; box-sizing: border-box;
+}
+.paraflow-reading .reading-search-source { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 7px 10px; }
+
+:root[data-paraflow-color-scheme="light"] body { color-scheme: light; }
+:root[data-paraflow-color-scheme="dark"] body { color-scheme: dark; }
+
+/* Match the first LP block and Typora's natural image size/centering. */
+.paraflow-reading article > :first-child { margin-block-start: 0; }
+.paraflow-reading article[data-paraflow-image-center=true] .paraflow-reading-standalone-image { text-align: center; }
+.paraflow-reading pre:not(.reading-search-source):not(.paraflow-reading-code) { border: 1px solid var(--paraflow-code-border, #8883); border-radius: 3px; padding: 8px; font-size: var(--paraflow-code-size, .9em); }
+
+/* The installed Typora Pixyll uses its 14px application rem base, independent of its 18–20px prose. */
+:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] { --paraflow-font-size: 15.75px; --paraflow-document-line-height: 1.5; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h1, .cm-line.paraflow-heading-1) { font-size: 39.578px; line-height: 1.2; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h2, .cm-line.paraflow-heading-2) { font-size: 27.986px; line-height: 1.2; }
+@media (min-width: 768px) {
+  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] { --paraflow-font-size: 17.5px; --paraflow-document-line-height: 1.8; }
+  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h1, .cm-line.paraflow-heading-1) { font-size: 45.5px; }
+  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h2, .cm-line.paraflow-heading-2) { font-size: 32.172px; }
+}
+@media (min-width: 1024px) {
+  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h1, .cm-line.paraflow-heading-1) { font-size: 62.972px; }
+  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h2, .cm-line.paraflow-heading-2) { font-size: 32.06px; }
+}
+
+/* The Webview host supplies generic code colors; content must own its palette. */
+#editor .paraflow-reading :is(pre, code) { color: var(--paraflow-foreground); }
+#editor .paraflow-reading pre.paraflow-reading-code { padding: 8px 0; }
+#editor .paraflow-reading pre.paraflow-reading-code code { padding: 0; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="newsprint"] { --paraflow-document-width: 580px; --paraflow-block-gap: 1.5em; --paraflow-body-paragraph-gap: 1.5em; --paraflow-list-row-padding: .25em; --paraflow-table-cell-padding: 4px 8px; --paraflow-table-border: transparent; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="night"] { --paraflow-document-width: 854px; --paraflow-block-gap: 1.25em; --paraflow-list-row-padding: .25em; --paraflow-table-cell-padding: 5px 10px; --paraflow-table-border: #474d54; --paraflow-code-background: #333; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] { --paraflow-document-width: 854px; --paraflow-block-gap: .8em; --paraflow-list-row-padding: .1em; --paraflow-table-cell-padding: 8px 12px; --paraflow-table-border: transparent; --paraflow-table-header: transparent; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="whitey"] { --paraflow-document-width: 900px; --paraflow-block-gap: 1em; --paraflow-table-cell-padding: 8px; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="newsprint"] #editor :is(article h1, .cm-line.paraflow-heading-1) { line-height: 1.6; padding-bottom: .8125em; }
+:root:is([data-paraflow-theme="pixyll"], [data-paraflow-theme="whitey"]) #editor :is(th,td) { border-inline: 0; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] #editor th { border-block-end: 2px solid #333; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] #editor td { border-block: 0; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="newsprint"] #editor :is(table,th,td) { border-color: transparent; }
+#editor .paraflow-reading article > :is(ul,ol) { margin-block: var(--paraflow-block-gap, .8em); }
+@media (min-width: 1400px) {
+  :root[data-paraflow-color-scheme][data-paraflow-theme="newsprint"] { --paraflow-document-width: 854px; }
+  :root[data-paraflow-color-scheme][data-paraflow-theme="night"] { --paraflow-document-width: 964px; }
+  :root[data-paraflow-color-scheme]:is([data-paraflow-theme="pixyll"], [data-paraflow-theme="whitey"]) { --paraflow-document-width: 1040px; }
+}
+
+:root[data-paraflow-theme="whitey"] #editor :is(article h1, .cm-line.paraflow-heading-1) { text-align: center; }
+:root[data-paraflow-theme="whitey"] { --paraflow-list-row-padding: .2em; }
+:root[data-paraflow-theme="whitey"] #editor :is(th,td) { border-bottom: 0; line-height: 25.333px; }
+#editor .paraflow-reading code:not(pre code) { font-size: .9em; font-weight: normal; }
+
+/* Page top belongs to the document theme, separate from VS Code's tab chrome. */
+:root[data-paraflow-theme="github"] { --paraflow-page-top: 46px; }
+:root:is([data-paraflow-theme="newsprint"], [data-paraflow-theme="pixyll"]) { --paraflow-page-top: 90px; }
+:root[data-paraflow-theme="night"] { --paraflow-page-top: 110px; }
+:root[data-paraflow-theme="whitey"] { --paraflow-page-top: 130px; }
+:root[data-paraflow-theme] #editor .cm-content,
+:root[data-paraflow-theme] .paraflow-reading { padding-top: var(--paraflow-page-top); }
+
+:root[data-paraflow-theme="newsprint"] { --paraflow-heading-border: #c5c5c5; }
+:root[data-paraflow-theme="newsprint"] #editor :is(article h1, .cm-line.paraflow-heading-1) { border-bottom: 1px solid #c5c5c5; }
+:root:is([data-paraflow-theme="pixyll"], [data-paraflow-theme="whitey"]) { --paraflow-table-cell-border: 0; }
+:root[data-paraflow-theme="pixyll"] #editor tr:has(th) { border-bottom: 2px solid #333; }
+:root[data-paraflow-theme="whitey"] #editor tr { border-top: 1px solid #ddd; }
+:root[data-paraflow-theme="night"] #editor { --paraflow-table-header: transparent; }
+#editor .paraflow-html-table tr:nth-child(even) { background: var(--paraflow-table-alternate, transparent); }
+.paraflow-status-menu {
+  position: absolute; right: 8px; bottom: 8px; z-index: 1000;
+  min-width: 180px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto;
+  padding: 4px 0; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, #8883));
+  border-radius: 6px; box-shadow: 0 4px 16px var(--vscode-widget-shadow, #0002);
+  background: var(--vscode-menu-background, var(--vscode-editor-background));
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  font: 13px/1.5 var(--vscode-font-family, sans-serif);
+}
+.paraflow-status-menu-title { padding: 6px 14px; color: var(--vscode-descriptionForeground); border-bottom: 1px solid var(--vscode-menu-separatorBackground, #8882); margin-bottom: 3px; }
+.paraflow-status-menu button { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; text-align: left; width: 100%; padding: 3px 12px; border: 0; border-radius: 0; font: inherit; }
+.paraflow-status-menu button:is(:hover, :focus-visible) { background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground)); color: var(--vscode-menu-selectionForeground, inherit); outline: 1px solid var(--vscode-menu-selectionBorder, transparent); outline-offset: -1px; }
+.paraflow-status-menu-detail { font-variant-numeric: tabular-nums; }
+.paraflow-status-menu[data-kind=statistics] button { grid-template-columns: 12px 1fr 72px; }
+.paraflow-status-menu[data-kind=statistics] .paraflow-status-menu-detail { grid-column: 2; grid-row: 1; text-align: right; }
+.paraflow-status-menu[data-kind=statistics] button > span:nth-child(2) { grid-column: 3; grid-row: 1; }
+
+#editor .cm-content, #editor .paraflow-reading article { font-weight: var(--paraflow-font-weight, inherit); }
+body[data-indent=true] #editor :is(.cm-line.paraflow-body-paragraph-start, .paraflow-reading article > p:not(:has(img))) { text-indent: 2em; }
+body[data-spacing=true] #editor .paraflow-reading article > p { margin-block: 0 var(--paraflow-body-gap-override); }
+body[data-wrap-cells=false] #editor :is(.paraflow-table-cell-input,.paraflow-table-cell-content,.paraflow-reading td,.paraflow-reading th) { white-space: pre !important; overflow-wrap: normal !important; }
+body[data-hide-drag-caret=true] .paraflow-dragging .cm-cursorLayer { visibility: hidden; }
+body[data-marker=disc] #editor .paraflow-list-bullet { background:currentColor; border:0; border-radius:50%; }
+body[data-marker=circle] #editor .paraflow-list-bullet { background:transparent; border:1px solid currentColor; border-radius:50%; }
+body[data-marker=square] #editor .paraflow-list-bullet { background:currentColor; border:0; border-radius:0; }
+body[data-marker=disc] #editor article ul {list-style-type:disc}
+body[data-marker=circle] #editor article ul {list-style-type:circle}
+body[data-marker=square] #editor article ul {list-style-type:square}

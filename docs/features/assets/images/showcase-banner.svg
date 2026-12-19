@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="168" viewBox="0 0 680 168">
+  <rect x="2" y="2" width="676" height="164" rx="14" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="2"/>
+  <rect x="38" y="36" width="96" height="96" rx="18" fill="#FFFFFF" stroke="#E1E6EC" stroke-width="1.5"/>
+  <g transform="translate(55, 53) scale(0.62) translate(-1.91, 0)">
+    <path fill="#22212D" d="M32.16 6H43H53A3.5 3.5 0 0 1 53 13H47V92a3.6 3.6 0 0 1-7.2 0V13H36V83a3.6 3.6 0 0 1-7.2 0V29.2C22.4 28.4 18.56 24.16 18.56 17.6C18.56 10.4 23.52 6 32.16 6Z"/>
+    <path fill="none" stroke="#007ACC" stroke-width="7.6" stroke-linecap="round" d="M65 9.8A22.02 18.5 0 0 1 65 46.8h-9.5"/>
+  </g>
+  <text x="158" y="74" fill="#1F2328" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="23" font-weight="600">ParaFlow · Markdown Showcase</text>
+  <text x="158" y="108" fill="#57606A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15">Click this image in LivePreview to reveal and edit its Markdown source.</text>
+</svg>

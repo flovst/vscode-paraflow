@@ -1,0 +1,185 @@
+# ParaFlow narrow patch for @lezer/markdown 1.7.2 only.
+# Source: https://code.haverbeke.berlin/lezer/markdown
+# Published source: https://registry.npmjs.org/@lezer/markdown/-/markdown-1.7.2.tgz
+# MIT License; Copyright (C) 2020 Marijn Haverbeke and others.
+# The package LICENSE is retained unchanged and must accompany distribution.
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -561,8 +561,13 @@
+         let marks = [], trailing = end != EmptyLine;
+-        while (!end.test(line.text) && cx.nextLine()) {
++        let table = end == EmptyLine && /^<table(?:[\t \r>]|$)/i.test(line.text.slice(line.pos));
++        while (!end.test(line.text)) {
++            let tableClosed = table && /<\/table[\t ]*>[\t \r]*$/i.test(line.text);
++            if (!cx.nextLine())
++                break;
+             if (line.depth < cx.stack.length) {
+                 trailing = false;
+                 break;
+             }
++            if (tableClosed && line.pos == line.text.length)
++                break;
+             for (let m of line.markers)
+                 marks.push(m);
+@@ -794,2 +794,15 @@
+-        lines: while (this.nextLine()) {
++        lines: while (this.nextLine()) {
++            let disposition = null;
++            for (let parser of leaf.parsers) {
++                let result = parser.beforeLine?.(this, line, leaf, line.depth);
++                if (result != null) { disposition = result; break; }
++            }
++            if (disposition != null) {
++                if (disposition == "inline")
++                    for (let parser of leaf.parsers)
++                        if (parser.nextLine(this, line, leaf)) return null;
++                leaf.content += "\n" + line.scrub();
++                for (let m of line.markers) leaf.marks.push(m);
++                continue;
++            }
+             if (line.pos == line.text.length)
+@@ -879,4 +892,21 @@
+         return this.scanLine(this.absoluteLineEnd + 1).text;
+     }
+-    moveRangeI() {
++    matchContinuation(lineStart, text) {
++        let probe = Object.create(this);
++        probe.stack = this.stack.map(block => ({ ...block }));
++        probe.block = probe.stack[probe.stack.length - 1];
++        probe.lineStart = lineStart;
++        let line = probe.line = new Line;
++        line.reset(text);
++        for (; line.depth < probe.stack.length; line.depth++) {
++            let block = probe.stack[line.depth];
++            let handler = this.parser.skipContextMarkup[block.type];
++            if (handler !== DefaultSkipMarkup[block.type])
++                throw new Error("matchContinuation requires native Markdown containers");
++            if (!handler(block, probe, line)) return null;
++            line.forward();
++        }
++        return line;
++    }
++    moveRangeI() {
+         while (this.rangeI < this.ranges.length - 1 && this.absoluteLineStart >= this.ranges[this.rangeI].to) {
+@@ -2096,2 +2126,2 @@
+-const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$/;
++const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?[ \t]*$/;
+ class TableParser {
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -563,8 +563,13 @@
+         let marks = [], trailing = end != EmptyLine;
+-        while (!end.test(line.text) && cx.nextLine()) {
++        let table = end == EmptyLine && /^<table(?:[\t \r>]|$)/i.test(line.text.slice(line.pos));
++        while (!end.test(line.text)) {
++            let tableClosed = table && /<\/table[\t ]*>[\t \r]*$/i.test(line.text);
++            if (!cx.nextLine())
++                break;
+             if (line.depth < cx.stack.length) {
+                 trailing = false;
+                 break;
+             }
++            if (tableClosed && line.pos == line.text.length)
++                break;
+             for (let m of line.markers)
+                 marks.push(m);
+@@ -796,2 +796,15 @@
+-        lines: while (this.nextLine()) {
++        lines: while (this.nextLine()) {
++            let disposition = null;
++            for (let parser of leaf.parsers) {
++                let result = parser.beforeLine?.(this, line, leaf, line.depth);
++                if (result != null) { disposition = result; break; }
++            }
++            if (disposition != null) {
++                if (disposition == "inline")
++                    for (let parser of leaf.parsers)
++                        if (parser.nextLine(this, line, leaf)) return null;
++                leaf.content += "\n" + line.scrub();
++                for (let m of line.markers) leaf.marks.push(m);
++                continue;
++            }
+             if (line.pos == line.text.length)
+@@ -881,4 +894,21 @@
+         return this.scanLine(this.absoluteLineEnd + 1).text;
+     }
+-    moveRangeI() {
++    matchContinuation(lineStart, text) {
++        let probe = Object.create(this);
++        probe.stack = this.stack.map(block => ({ ...block }));
++        probe.block = probe.stack[probe.stack.length - 1];
++        probe.lineStart = lineStart;
++        let line = probe.line = new Line;
++        line.reset(text);
++        for (; line.depth < probe.stack.length; line.depth++) {
++            let block = probe.stack[line.depth];
++            let handler = this.parser.skipContextMarkup[block.type];
++            if (handler !== DefaultSkipMarkup[block.type])
++                throw new Error("matchContinuation requires native Markdown containers");
++            if (!handler(block, probe, line)) return null;
++            line.forward();
++        }
++        return line;
++    }
++    moveRangeI() {
+         while (this.rangeI < this.ranges.length - 1 && this.absoluteLineStart >= this.ranges[this.rangeI].to) {
+@@ -2098,2 +2128,2 @@
+-const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$/;
++const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?[ \t]*$/;
+ class TableParser {
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -134,2 +134,10 @@
+-    peekLine(): string;
++    peekLine(): string;
++    /**
++    Match an original complete line against the current native quote/list
++    containers without advancing or changing this parse. lineStart uses the
++    same collapsed-range coordinates as this.lineStart; text includes all
++    original prefixes. Returns null on a missing continuation. Custom
++    composite contexts throw; their callbacks are not executed speculatively.
++    */
++    matchContinuation(lineStart: number, text: string): Line | null;
+     private moveRangeI;
+@@ -308,3 +316,12 @@
+-interface LeafBlockParser {
++interface LeafBlockParser {
++    /**
++    Called before blank/endLeaf checks, after native container handlers.
++    matchedDepth counts the contexts actually matched on this line.
++    null follows normal parsing; opaque appends original content/markers
++    while bypassing block boundaries and leaf observers; inline bypasses
++    boundaries but runs ordinary leaf observers before appending. The first
++    non-null result wins. Do not advance or mutate the context/line/leaf here.
++    */
++    beforeLine?(cx: BlockContext, line: Line, leaf: LeafBlock, matchedDepth: number): "opaque" | "inline" | null;
+     /**
+     Update the parser's state for the next line, and optionally
+--- a/dist/index.d.cts
++++ b/dist/index.d.cts
+@@ -134,2 +134,10 @@
+-    peekLine(): string;
++    peekLine(): string;
++    /**
++    Match an original complete line against the current native quote/list
++    containers without advancing or changing this parse. lineStart uses the
++    same collapsed-range coordinates as this.lineStart; text includes all
++    original prefixes. Returns null on a missing continuation. Custom
++    composite contexts throw; their callbacks are not executed speculatively.
++    */
++    matchContinuation(lineStart: number, text: string): Line | null;
+     private moveRangeI;
+@@ -308,3 +316,12 @@
+-interface LeafBlockParser {
++interface LeafBlockParser {
++    /**
++    Called before blank/endLeaf checks, after native container handlers.
++    matchedDepth counts the contexts actually matched on this line.
++    null follows normal parsing; opaque appends original content/markers
++    while bypassing block boundaries and leaf observers; inline bypasses
++    boundaries but runs ordinary leaf observers before appending. The first
++    non-null result wins. Do not advance or mutate the context/line/leaf here.
++    */
++    beforeLine?(cx: BlockContext, line: Line, leaf: LeafBlock, matchedDepth: number): "opaque" | "inline" | null;
+     /**
+     Update the parser's state for the next line, and optionally

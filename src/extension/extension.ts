@@ -1,0 +1,333 @@
+import { readSettings } from './settings';
+import { openMarkdown } from './external';
+import { ModeStatus } from './mode-status';
+import * as vscode from 'vscode';
+import { randomBytes } from 'node:crypto';
+import { InputRecoveryFiles } from './input-recovery';
+import { validCheckpoint } from '../shared/input-recovery';
+import { renderWebview } from '../shared/webview-html';
+import { hostCommands, isHostCommand, validateEdit, type ClientMessage, type Snapshot } from '../shared/sync';
+import { documentSource } from './document-source';
+
+export const viewType = 'paraflow.editor';
+// Development-host experiment only; not a user-facing search preference.
+const nativeFind = process.env.PARAFLOW_NATIVE_FIND_TEST === '1';
+export function activate(context: vscode.ExtensionContext) {
+  const provider = new ParaFlowProvider(context);
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider(viewType, provider, {
+    supportsMultipleEditorsPerDocument: true, webviewOptions: { retainContextWhenHidden: true, enableFindWidget: nativeFind },
+  }));
+  return { viewType, editorStatus: () => [...provider.status.values()], modeStatus: () => provider.modes.inspect(), ...(context.extensionMode === vscode.ExtensionMode.Test ? {
+    testExternal: async (copy: boolean, destination?: vscode.Uri) => {
+      const opened: string[] = [];
+      await provider.openDocument(copy, async uri => { opened.push(uri.toString()); return true; }, async () => destination);
+      return opened;
+    },
+    testEdit: (uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false) => provider.testEdit(uri, insert, panelIndex, deferUntilFlush),
+    testStatusMenu: (uri: string, menuItem?: string) => provider.testEdit(uri, undefined, 0, false, undefined, false, { menuItem }),
+    testSourceLayout: (uri: string, position?: number) => provider.testEdit(uri, undefined, 0, false, undefined, false, { sourceLayout: true, position }),
+    testDocument: (uri: string, action?: { position?: number; key?: string; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean }) => provider.testEdit(uri, undefined, 0, false, undefined, false, { documentLayout: true, ...action }),
+    testCompare: (uri: string) => provider.testEdit(uri, undefined, 0, false, undefined, true),
+    testInput: (uri: string, phase: string, text: string) => provider.testEdit(uri, undefined, 0, false, { phase, text }),
+    testInputFiles: (uri: string) => new InputRecoveryFiles(context.storageUri ?? context.globalStorageUri, vscode.Uri.parse(uri)).list(),
+  } : {}) };
+}
+
+class ParaFlowProvider implements vscode.CustomTextEditorProvider {
+  readonly status = new Map<vscode.WebviewPanel, { uri: string; mounted: boolean; errors: string[] }>();
+  readonly modes: ModeStatus;
+  private queues = new Map<string, Promise<void>>();
+  private origins = new Map<string, { id: string; panel: vscode.WebviewPanel; expected: string }>();
+  private positions = new Map<vscode.WebviewPanel, { text: string; tooltip: string }>();
+  private statusBar = vscode.window.createStatusBarItem('paraflow.position', vscode.StatusBarAlignment.Right, 100);
+  private testWaiters = new Map<string, { resolve: (text: string) => void; reject: (error: Error) => void }>();
+  private flushWaiters = new Map<string, { panel: vscode.WebviewPanel; finish(error?: string): void }>();
+  private lateSaves = new Map<vscode.WebviewPanel, { requestId: string; document: vscode.TextDocument }>();
+  async openDocument(copy: boolean, open?: typeof vscode.env.openExternal, choose?: typeof vscode.window.showSaveDialog) {
+    const active = this.modes.active();
+    if (!active) return;
+    const {document, panel} = active;
+    if (vscode.env.remoteName && this.context.extension.extensionKind !== vscode.ExtensionKind.UI)
+      throw Error('ParaFlow requires a desktop UI extension host for local files.');
+    await openMarkdown(document, copy, async () => {
+      const views = [...this.modes.panels].filter(([,s]) => s.document === document && s.mounted);
+      if (!views.some(([p]) => p === panel)) throw Error('Editor not ready.');
+      await Promise.all(views.map(([p]) => this.flushPanel(p)));
+      await this.queues.get(document.uri.toString());
+      if (!this.status.has(panel)) throw Error('Editor closed.');
+    }, open, choose);
+  }
+  private async flushPanel(panel: vscode.WebviewPanel, manualSave?: vscode.TextDocument): Promise<void> {
+    // A newer save supersedes any previous uncompleted manual save for this view.
+    if (manualSave) this.lateSaves.delete(panel);
+    const requestId = randomBytes(8).toString('hex');
+    return new Promise<void>((resolve, reject) => {
+      // VS Code shares a 1.5s save-participant budget. Release our request before
+      // that deadline; unresolved native composition is never declared committed.
+      const timer = setTimeout(() => {
+        if (manualSave) this.lateSaves.set(panel, { requestId, document: manualSave });
+        finish(manualSave ? '输入仍未完成；输入结束后将补完本次保存。' : '输入仍未完成，请完成输入后再次保存。');
+      }, 1200);
+      const finish = (error?: string) => {
+        clearTimeout(timer); this.flushWaiters.delete(requestId);
+        if (error) reject(Error(error)); else resolve();
+      };
+      this.flushWaiters.set(requestId, { panel, finish });
+      void panel.webview.postMessage({ type: 'flush', requestId }).then(sent => {
+        if (!sent) finish('编辑视图已关闭，无法收尾输入。');
+      }, error => finish(String(error)));
+    });
+  }
+  async testEdit(uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false, composition?: { phase: string; text: string }, compare = false, ui?: { menuItem?: string; sourceLayout?: boolean; position?: number; documentLayout?: boolean; key?: string; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean }): Promise<string> {
+    if (this.context.extensionMode !== vscode.ExtensionMode.Test) throw Error('Test mode required');
+    const panel = [...this.status].filter(([, state]) => state.uri === uri)[panelIndex]?.[0];
+    if (!panel) throw Error('No LP panel');
+    if (!ui) panel.reveal(panel.viewColumn);
+    const id = randomBytes(8).toString('hex');
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.testWaiters.delete(id); reject(Error('LP test response timeout')); }, 5000);
+      this.testWaiters.set(id, { resolve: text => { clearTimeout(timer); resolve(text); }, reject: error => { clearTimeout(timer); reject(error); } });
+      void panel.webview.postMessage({ type: 'testEdit', id, insert, deferUntilFlush, composition, compare, ui });
+    });
+  }
+  constructor(private context: vscode.ExtensionContext) {
+    this.modes = new ModeStatus(context, () => this.refreshStatus());
+    this.statusBar.name = 'ParaFlow 选区';
+    context.subscriptions.push(this.statusBar);
+    context.subscriptions.push(vscode.commands.registerCommand('paraflow.recoverInput', async () => {
+      const entry = [...this.status].find(([panel]) => panel.active);
+      if (entry) await new InputRecoveryFiles(context.storageUri ?? context.globalStorageUri, vscode.Uri.parse(entry[1].uri)).show();
+    }));
+    context.subscriptions.push(vscode.workspace.onWillSaveTextDocument(event => {
+      const panels = [...this.status].filter(([, state]) => state.mounted && state.uri === event.document.uri.toString()).map(([panel]) => panel);
+      if (!panels.length) return;
+      event.waitUntil(Promise.all(panels.map(panel => this.flushPanel(panel, event.reason === vscode.TextDocumentSaveReason.Manual ? event.document : undefined))).catch(error => {
+        void vscode.window.showErrorMessage(`ParaFlow：${String(error)} 已同步到 VS Code 的内容仍由原生保存处理。`);
+      }));
+    }));
+    context.subscriptions.push(vscode.window.onDidChangeWindowState(event => {
+      if (!event.focused) for (const [panel, state] of this.status) {
+        if (state.mounted) void panel.webview.postMessage({ type: 'flush' });
+      }
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand('paraflow.openSettings', () =>
+      vscode.commands.executeCommand('workbench.action.openSettings', '@ext:flovst.paraflow')));
+    for (const name of ['openExternal','exportCopy']) {
+      context.subscriptions.push(vscode.commands.registerCommand('paraflow.' + name, () =>
+        this.openDocument(name === 'exportCopy').catch(error => vscode.window.showErrorMessage('ParaFlow · ' + error.message))));
+    }
+    for (const command of [...hostCommands, 'find']) {
+      context.subscriptions.push(vscode.commands.registerCommand(`paraflow.${command}`, async () => {
+        const panel = [...this.status.keys()].find(panel => panel.active);
+        if (!panel) return;
+        if (command === 'find' && nativeFind) {
+          await vscode.commands.executeCommand('editor.action.webvieweditor.showFind');
+        } else await panel.webview.postMessage(command === 'find' ? { type: 'find' } : { type: 'invoke', command });
+      }));
+    }
+  }
+  private refreshStatus() {
+    const panel = [...this.status.keys()].find(panel => panel.active);
+    const position = panel && this.positions.get(panel);
+    if (!position || !panel || this.modes.panels.get(panel)?.mode === 'ReadingView') { this.statusBar.hide(); return; }
+    this.statusBar.text = position.text;
+    this.statusBar.tooltip = position.tooltip;
+    this.statusBar.show();
+  }
+  private async completeFocusSave(document: vscode.TextDocument, version: number) {
+    if (document.isClosed || !document.isDirty || version !== document.version) return;
+    const files = vscode.workspace.getConfiguration('files', document);
+    const mode = files.get<string>('autoSave');
+    const focused = vscode.window.state.focused;
+    const active = vscode.window.activeTextEditor?.document === document || [...this.status].some(([panel, state]) => panel.active && state.uri === document.uri.toString());
+    if (!(mode === 'onFocusChange' && (!focused || !active) || mode === 'onWindowChange' && !focused)) return;
+    if (files.get<boolean>('autoSaveWorkspaceFilesOnly') && !vscode.workspace.getWorkspaceFolder(document.uri)) return;
+    if (files.get<boolean>('autoSaveWhenNoErrors') && vscode.languages.getDiagnostics(document.uri).some(d => d.severity === vscode.DiagnosticSeverity.Error)) return;
+    // IME commits can arrive after VS Code handled the focus event. Finish only
+    // that configured focus save, through TextDocument; no extra save scheduler.
+    await document.save();
+  }
+  async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel) {
+    const key = document.uri.toString(), webview = panel.webview;
+    const recoveryFiles = new InputRecoveryFiles(this.context.storageUri ?? this.context.globalStorageUri, document.uri);
+    const inputRecovery = recoveryFiles.session();
+    const alreadyOpen = [...this.status.values()].some(value => value.uri === key);
+    if (!alreadyOpen) void recoveryFiles.list().then(async files => {
+      if (files.length && await vscode.window.showWarningMessage('ParaFlow：此文件有上次未完成输入的恢复副本。', '查看恢复副本') === '查看恢复副本') await recoveryFiles.show();
+    }).catch(error => void vscode.window.showErrorMessage(`ParaFlow 输入恢复检查失败：${String(error)}`));
+    let recoveryFailed = false;
+    const recoveryError = (error: unknown) => {
+      if (!recoveryFailed) void vscode.window.showErrorMessage(`ParaFlow 未完成输入副本保存失败，请先完成输入并保存：${String(error)}`);
+      recoveryFailed = true;
+    };
+    const state = { uri: key, mounted: false, errors: [] as string[] };
+    this.status.set(panel, state);
+    const modeState = this.modes.register(panel, document);
+    const viewListener = panel.onDidChangeViewState(() => {
+      this.modes.refresh();
+      if (!panel.active) void webview.postMessage({ type: 'flush' });
+    });
+    const directory = vscode.Uri.joinPath(document.uri, '..');
+    webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist'), directory, ...vscode.workspace.workspaceFolders?.map(folder => folder.uri) ?? []] };
+    const resourceBase = webview.asWebviewUri(directory).toString().replace(/\/?$/, '/');
+    const snapshot = (extra: Partial<Snapshot> = {}): Snapshot => ({ text: documentSource(document).text, version: document.version, eol: document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n', ...extra });
+    const publish = (extra: Partial<Snapshot> = {}) => webview.postMessage({ type: 'snapshot', ...snapshot(extra) });
+    const listener = vscode.workspace.onDidChangeTextDocument(event => {
+      if (event.document.uri.toString() !== key || !event.contentChanges.length) return;
+      const origin = this.origins.get(key);
+      void publish(origin?.panel === panel && documentSource(document).text === origin.expected ? { ack: origin.id } : {});
+    });
+    const messages = webview.onDidReceiveMessage((message: unknown) => {
+      if (!message || typeof message !== 'object') return;
+      const m = message as ClientMessage;
+      if (m.type === 'inputCheckpoint' && validCheckpoint(m.checkpoint)) {
+        void inputRecovery.save(m.checkpoint).catch(recoveryError);
+        return;
+      }
+      if (m.type === 'inputCommitted') {
+        if (m.version === document.version && Array.isArray(m.ids) && m.ids.every(id => typeof id === 'string')) void inputRecovery.committed(m.ids).catch(recoveryError);
+        return;
+      }
+      if (m.type === 'testResult' && this.context.extensionMode === vscode.ExtensionMode.Test) {
+        const waiter = this.testWaiters.get(m.id); this.testWaiters.delete(m.id);
+        if (m.error) waiter?.reject(Error(m.error)); else waiter?.resolve(m.text);
+        return;
+      }
+      if (m.type === 'ready') { void webview.postMessage(readSettings(this.context.extension, document)); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
+      if (m.type === 'statusMenuAction') { void this.modes.acceptMenu(panel, m).catch(error => vscode.window.showErrorMessage(String(error))); return; }
+      if (m.type === 'contentFocus') { this.modes.update(panel, { contentFocus: m.focused === true }); return; }
+      if (m.type === 'modeRejected') {
+        this.modes.rejectSwitch(panel, m.requestId, m.error);
+        return;
+      }
+      if (m.type === 'mode') {
+        if (m.mode === 'SourceMode' || m.mode === 'LivePreview' || m.mode === 'ReadingView') this.modes.update(panel, { mode: m.mode, view: m.view, selectedText: undefined });
+        return;
+      }
+      if (m.type === 'mounted') { state.mounted = true; this.modes.update(panel, { mounted: true }); if (panel.active) { panel.reveal(panel.viewColumn, false); void webview.postMessage({ type: 'focus' }); } return; }
+      if (m.type === 'menu' && typeof m.id === 'string' && Array.isArray(m.items) && m.items.length <= 500) {
+        if (modeState.mode === 'ReadingView' || !panel.active || !m.items.every(item => item && typeof item.id === 'string' && typeof item.label === 'string')) return;
+        void (async () => {
+          const version = document.version;
+          const selected = await vscode.window.showQuickPick(m.items.map(item => ({
+            label: item.label, description: typeof item.description === 'string' ? item.description : undefined, id: item.id,
+          })), { title: 'ParaFlow · 编辑操作', placeHolder: '搜索并选择操作', matchOnDescription: true });
+          if (!this.status.has(panel) || !panel.active) return;
+          panel.reveal(panel.viewColumn, false);
+          await webview.postMessage({ type: 'menuResult', id: m.id, choice: document.version === version ? selected?.id : undefined });
+        })().catch(error => void vscode.window.showErrorMessage(`ParaFlow: ${String(error)}`));
+        return;
+      }
+      if (m.type === 'inputSettled') {
+        if (m.requestId) {
+          const waiter = this.flushWaiters.get(m.requestId);
+          if (waiter?.panel === panel) waiter.finish(m.error || (m.version !== document.version ? '保存前文档发生变化，请重试。' : undefined));
+          const late = this.lateSaves.get(panel);
+          if (late?.requestId === m.requestId) {
+            this.lateSaves.delete(panel);
+            if (!m.error && m.version === document.version && late.document === document && !document.isClosed && document.isDirty) {
+              // This is completion of an explicit save, including Save All, even
+              // when autoSave is off. Never infer completion from a timeout.
+              void document.save().then(saved => {
+                if (!saved) void vscode.window.showErrorMessage('ParaFlow：未能补完保存，请再次保存。');
+              }, error => void vscode.window.showErrorMessage(`ParaFlow：补完保存失败：${String(error)}`));
+            }
+          }
+          return;
+        }
+        if (Number.isSafeInteger(m.version)) void this.completeFocusSave(document, m.version).catch(error => void vscode.window.showErrorMessage(`ParaFlow: ${String(error)}`));
+        return;
+      }
+      if (m.type === 'selection') {
+        if (!Number.isSafeInteger(m.anchor) || !Number.isSafeInteger(m.head) || m.anchor < 0 || m.head < 0 || m.version !== document.version) return;
+        const source = documentSource(document), { text } = source;
+        if (m.anchor > text.length || m.head > text.length) return;
+        const position = source.positionAt(m.head);
+        const selected = Array.from(text.slice(Math.min(m.anchor, m.head), Math.max(m.anchor, m.head))).length;
+        this.positions.set(panel, { text: m.conflict ? '$(warning) 草稿待恢复' : `${vscode.env.language.startsWith('zh') ? '行' : 'Ln'} ${position.line + 1}, ${vscode.env.language.startsWith('zh') ? '列' : 'Col'} ${position.character + 1}${selected ? ` (${selected} ${vscode.env.language.startsWith('zh') ? '已选' : 'selected'})` : ''}`, tooltip: `${document.uri.fsPath}\n行列按源码 UTF-16 位置；选区按 Unicode 码点计数` });
+        this.modes.update(panel, { view: m.view ?? { selection: { anchor: m.anchor, head: m.head } }, selectedText: m.selectedText }); return;
+      }
+      if (m.type === 'edit') {
+        if (modeState.mode === 'ReadingView') { void publish({ rejected: m.id, error: 'ReadingView is read only.' }); return; }
+        if (!validateEdit(m)) { void publish({ error: 'Invalid edit request.' }); return; }
+        const run = async () => {
+          const source = documentSource(document), { text } = source;
+          if (document.isClosed || m.baseVersion !== document.version || m.to > text.length) { await publish({ rejected: m.id, error: 'The document changed before this edit could be applied.' }); return; }
+          const start = source.positionAt(m.from), end = source.positionAt(m.to);
+          const edit = new vscode.WorkspaceEdit();
+          const expected = text.slice(0, m.from) + m.insert + text.slice(m.to);
+          edit.replace(document.uri, new vscode.Range(start.line, start.character, end.line, end.character), m.insert.replace(/\n/g, snapshot().eol));
+          this.origins.set(key, { id: m.id, panel, expected });
+          try {
+            const applied = await vscode.workspace.applyEdit(edit);
+            if (!applied || documentSource(document).text !== expected) await publish({ rejected: m.id, error: 'VS Code could not apply this edit to the expected document.' });
+            else await publish({ ack: m.id });
+          } finally { this.origins.delete(key); }
+        };
+        const task = (this.queues.get(key) ?? Promise.resolve()).then(run).catch(async error => { await publish({ rejected: m.id, error: String(error) }); });
+        this.queues.set(key, task);
+        void task.finally(() => { if (this.queues.get(key) === task) this.queues.delete(key); });
+      } else if (m.type === 'command' && isHostCommand(m.command)) {
+        void (async () => {
+          await this.queues.get(key);
+          if (m.command === 'save') await document.save();
+          else if (m.command === 'sourceBeside') {
+            // Internal SourceMode retains this panel; native source is an explicit separate action.
+            panel.reveal(panel.viewColumn);
+            await vscode.commands.executeCommand('vscode.openWith', document.uri, 'default', vscode.ViewColumn.Beside);
+          } else {
+            if (!panel.active) throw new Error('请先激活要撤销或重做的 ParaFlow 标签。');
+            await vscode.commands.executeCommand(m.command);
+            // Native history can return focus to the outer workbench while a
+            // table projection replaces its cell DOM. Restore this active view
+            // only after its final document snapshot has been posted.
+            await publish();
+            if (panel.active && vscode.window.state.focused && typeof m.requestId === 'string') {
+              panel.reveal(panel.viewColumn, false);
+              await webview.postMessage({ type: 'historyFinished', requestId: m.requestId });
+            }
+          }
+        })().catch(error => void vscode.window.showErrorMessage(`ParaFlow: ${String(error)}`));
+      } else if (m.type === 'recover' && typeof m.text === 'string' && typeof m.id === 'string') {
+        void (async () => {
+          const root = this.context.storageUri ?? this.context.globalStorageUri;
+          const directory = vscode.Uri.joinPath(root, 'recovered-drafts');
+          await vscode.workspace.fs.createDirectory(directory);
+          const uri = vscode.Uri.joinPath(directory, `draft-${Date.now()}-${randomBytes(4).toString('hex')}.md`);
+          await vscode.workspace.fs.writeFile(uri, Buffer.from(m.text, 'utf8'));
+          if (m.compare) await vscode.commands.executeCommand('vscode.diff', document.uri, uri, 'ParaFlow · 当前文件 ↔ 保全草稿', { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
+          else await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
+          await webview.postMessage({ type: 'recovered', id: m.id });
+        })().catch(error => void vscode.window.showErrorMessage(`ParaFlow 草稿恢复失败：${String(error)}`));
+      } else if (m.type === 'openLink' && typeof m.href === 'string') {
+        void this.openLink(document.uri, m.href).catch(error => vscode.window.showErrorMessage(`ParaFlow: ${String(error)}`));
+      } else if (m.type === 'error' && typeof m.message === 'string') {
+        state.errors.push(m.message);
+        console.error('ParaFlow Webview:', m.message, typeof m.stack === 'string' ? m.stack : '');
+        void vscode.window.showErrorMessage(`ParaFlow: ${m.message}`);
+      }
+    });
+    const appearance = vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('paraflow', document) || event.affectsConfiguration('editor.tabSize', document))
+        void webview.postMessage(readSettings(this.context.extension, document));
+    });
+    panel.onDidDispose(() => {
+      appearance.dispose();
+      this.lateSaves.delete(panel);
+      for (const waiter of this.flushWaiters.values()) if (waiter.panel === panel) waiter.finish('编辑视图在输入收尾期间关闭。');
+      listener.dispose(); messages.dispose(); viewListener.dispose(); this.positions.delete(panel); this.status.delete(panel); this.modes.remove(panel);
+    });
+    const nonce = randomBytes(16).toString('hex');
+    const asset = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'dist', name)).toString();
+    const rootPath = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path ?? directory.path;
+    const notePath = document.uri.path.slice(rootPath.replace(/\/$/, '').length + 1);
+    webview.html = renderWebview(asset, nonce, webview.cspSource, resourceBase, nativeFind, this.context.extensionMode === vscode.ExtensionMode.Test, notePath, vscode.env.language, vscode.workspace.getConfiguration('paraflow', document).get('theme', 'vscode'));
+  }
+  private async openLink(base: vscode.Uri, href: string) {
+    if (/^(https?:|mailto:)/i.test(href)) { await vscode.env.openExternal(vscode.Uri.parse(href)); return; }
+    if (/^[a-z][a-z\d+.-]*:/i.test(href)) throw new Error('This link scheme is not supported.');
+    const [relative, fragment] = href.split('#', 2);
+    const uri = relative ? vscode.Uri.joinPath(base, '..', decodeURIComponent(relative)) : base;
+    await vscode.commands.executeCommand('vscode.open', uri.with({ fragment: fragment ?? '' }));
+  }
+}

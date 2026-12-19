@@ -1,0 +1,62 @@
+# 视图、搜索与 VS Code 集成
+
+[文档索引](../../README.zh.md) · [English](../EN/views-and-integration.en.md)
+
+ParaFlow 在同一个 VS Code 标签页内提供三种无缝切换的视图，同时将底层文件读写、撤销历史、自动保存与冲突比较全部交由 VS Code 原生 `TextDocument` 管理。
+
+- **LivePreview（实时预览）**：默认结构化编辑视图，所见即所得地处理段落、列表、表格、公式与代码块
+- **ReadingView（阅读视图）**：只读排版视图，禁止修改正文与任务框，完整保留文字选择、复制、链接跳转与全文查找
+- **SourceMode（源码视图）**：与 LivePreview 共享同一编辑器实例的 Typora 风格源码视图，提供靠正文对齐的紧凑行号、连续当前行高亮、空白字符显示与语法高亮；同时仍可通过“在侧边打开 VS Code 源码”打开独立的原生文本编辑器并排对照
+
+## 切换视图与状态栏菜单
+
+<video src="../assets/videos/views/change-view.mp4" controls=""></video>
+
+在 ParaFlow 正文区域内，可通过两组快捷键在三种视图之间任意往返（毫秒级原地切换，自动保留阅读位置与编辑光标）：
+
+| 当前视图 | 按 `Ctrl + /` | 按 `Ctrl + E` |
+| --- | --- | --- |
+| LivePreview | SourceMode | ReadingView |
+| ReadingView | SourceMode | LivePreview |
+| SourceMode | LivePreview | ReadingView |
+
+> 快捷键严格限定在 ParaFlow 正文焦点内生效：在查找框、命令面板、集成终端或普通 VS Code 源码标签中，`Ctrl + E` 与 `Ctrl + /` 均保持 VS Code 原生行为。
+
+**右下角状态栏与统计菜单**
+
+![状态栏模式与统计弹出菜单](../assets/images/status-menus.png)
+
+VS Code 右下角原生状态栏显示当前行列（LivePreview / SourceMode）、**文档统计**与**当前视图模式**。点击统计项或模式项，会在当前编辑区右下角展开紧凑菜单（支持方向键、`Home`/`End`、`Enter` 与 `Escape`）：
+
+- **统计口径**：基于完整 Markdown 源码并按文档版本缓存。`auto` 模式下含汉字文档显示非空白字符数，纯西文显示词数；菜单内同时列出预计阅读分钟数、源码行数、词数与字符数，一键切换主显示指标。选中文字时统一按 `选区量 / 全文量 单位` 显示。
+- **模式切换**：标出当前视图与对应快捷键，点击直接切换。
+
+## 全文源码搜索与复制粘贴
+
+<video src="../assets/videos/views/search-and-themes.mp4" controls=""></video>
+
+- **全文源码查找（`Ctrl + F`）**：三种视图均基于完整 Markdown 源码检索（支持正则表达式、大小写敏感及编辑视图下的替换），能够准确定位长文档屏幕外内容、隐藏注释、折叠 Callout（命中时自动展开）以及 Markdown / HTML 表格（命中时临时展开表格源码高亮，离开后恢复表格预览）。
+- **复制与粘贴**：LivePreview 默认采用 `smart` 智能粘贴以保留富文本/Markdown 结构，SourceMode 默认采用 `exact` 精确纯文本粘贴；两者均可在设置中单独切换。
+
+## 原生文件协同、输入保护与外部打开
+
+- **设为默认 Markdown 编辑器**：点击编辑器右上角面包屑栏的 **Text Editor / ParaFlow** 下拉框（或运行 **View: Reopen Editor With…**），选择 **Set Default for '\*.md'** 即可将 ParaFlow 设为默认打开方式。
+  ![设为默认 Markdown 编辑器](../assets/images/default-editor-picker.png)
+- **保存、历史与并发冲突保护**：`Ctrl + S`、`Ctrl + Z`、`Ctrl + Y` / `Ctrl + Shift + Z` 直接驱动 VS Code 原生保存与撤销栈，完全遵循用户的 `files.autoSave` 配置。若外部进程并发改写文件引发版本冲突，ParaFlow 不会静默覆盖，而是冻结当前草稿并提供原生 Diff 视图与磁盘最新内容逐行比对。
+- **未完成输入法恢复**：中文组合输入期间若意外关闭窗口且系统未发送结束事件，待定拼音与输入前源码会自动写入工作区存储的 `pending-input` 副本；重开文件时可通过通知或菜单中的 **ParaFlow: 恢复未完成输入** 查看找回，绝不擅自污染原 Markdown 文件。
+- **外部默认应用打开（`Ctrl + Shift + O`）**：等待当前输入同步并保存有改动的本地文件后，直接调用系统关联的默认 Markdown 应用（如 Typora）打开当前文档；也可通过标签更多菜单选择 **导出并打开本地 Markdown 副本** 生成独立 UTF-8 副本。
+
+## 设置
+
+在 VS Code 设置 `@ext:flovst.paraflow` 的 **源码视图**、**表格与内容** 与 **状态栏** 分组中调整：
+
+| 分组 | 主要设置项 | 用途 |
+| --- | --- | --- |
+| 源码视图 | `paraflow.source.lineNumbers`、`lineNumberStyle`、`lineNumberPosition` | 开关源码行号，切换 `compact`（仅当前行与整十行）或 `all`（全部行号），以及靠正文左缘（`body-left`）或编辑器左缘对齐 |
+| 源码视图 | `paraflow.source.activeLine`、`whitespace`、`newlineMarkers`、`indentGuides`、`tabSize`、`scrollLimit` | 控制当前行连续高亮、空白符、换行符标记、缩进参考线、Tab 宽度与文末滚动边界 |
+| 表格与内容 | `paraflow.paste.livePreview`、`paraflow.paste.source`、`closeCodeFences` | 分别设置实时预览和源码视图的粘贴策略（`smart` / `exact`）及未闭合代码围栏补全 |
+| 状态栏 | `paraflow.statistics.enabled`、`statistics.metric`、`mode.enabled`、`mode.display` | 独立开关统计与模式状态栏项，设置默认统计单位（`auto` / `characters` / `words` / `lines` / `minutes`）与模式显示样式（图标、文字或组合） |
+
+## 示例
+
+打开 [Markdown 语法展示](../examples/showcase.zh.md)，依次按 `Ctrl + E` 和 `Ctrl + /` 对比三种视图，尝试选中一段混排文字观察右下角 `选区 / 全文` 统计变化，或通过标签右上角更多菜单体验 **在侧边打开 VS Code 源码** 双栏实时联动。

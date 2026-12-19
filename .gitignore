@@ -1,0 +1,9 @@
+/node_modules/
+/dist/
+/.test-output/
+/.pnpm-store/
+.env
+.env.*
+!.env.example
+*.vsix
+*.log

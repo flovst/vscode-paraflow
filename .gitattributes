@@ -1,0 +1,4 @@
+# Preserve imported bytes and mixed line endings used by fixture checks.
+tests/fixtures/** -text
+themes/typora/** -text
+build/patches/** -text

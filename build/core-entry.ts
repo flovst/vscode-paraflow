@@ -1,0 +1,59 @@
+export { configureAppearance } from './appearance';
+export { mountReading } from './reading';
+import { mountCodeMirrorView } from '../core/editor/codeMirrorView';
+import { createHostView } from '../src/webview/core-view';
+import { editorDisplay } from './preferences';
+import { resolveMarkdownTarget, relativeMarkdownTarget } from '../core/preview/resourceResolver';
+
+export function mount(mode, parent, session, onError, command, onSelection, openLink) {
+  // The core's HTML table admission requires a resource context even for plain
+  // text cells. Keep paths relative to the workspace; VS Code opens the URI.
+  const resources = {
+    rootPath: '/', currentRelativePath: document.body.dataset.notePath || 'document.md',
+    policy: { caseSensitive: true }, absolutePath: (_root, relative) => '/' + relative,
+  };
+  const local = (relative, fragment) => relativeMarkdownTarget(resources.currentRelativePath, relative, resources.policy) + (fragment ? '#' + encodeURIComponent(fragment) : '');
+  const binding = mountCodeMirrorView(mode, document, parent, session, onError, {
+    nativeFind: document.body.dataset.nativeFind === 'true',
+    editorDisplay,
+    confirmMerge: () => document.body.dataset.confirmMerge !== 'false',
+    htmlTableResources: resources,
+    ...(openLink ? { links: {
+      resolveResource: source => resolveMarkdownTarget(source, resources),
+      resolveWiki: () => ({ kind: 'missing' }),
+      resolveLocalMarkdown: relative => ({ kind: 'ready', noteId: relative }),
+      chooseWikiCandidate: async () => undefined,
+      openExternal: openLink,
+      openLocalFile: absolute => openLink(local(absolute.slice(1))),
+      openNote: (relative, fragment, isCurrent) => { if (isCurrent()) openLink(local(relative, fragment)); },
+      statusText: status => status.kind === 'fragment-missing' ? `未找到标题：${status.fragment}` : '未找到链接目标',
+      isCurrent: () => parent.isConnected && !document.hidden,
+    } } : {}),
+    livePreview: {
+      imageUri(source) {
+        try {
+          if (/^(https?:|data:image\/)/i.test(source)) return source;
+          if (/^[a-z][a-z\d+.-]*:/i.test(source)) return undefined;
+          return new URL(source, document.body.dataset.resourceBase).href;
+        } catch { return undefined; }
+      },
+    },
+    createView(config) {
+      return createHostView(config, command, onSelection, document.body.dataset.nativeFind === 'true');
+    },
+  });
+  let pendingSelection;
+  return { ...binding,
+    focus() {
+      if (pendingSelection) { const selection = pendingSelection; pendingSelection = undefined; binding.restoreEditingSelection(selection); }
+      return binding.focus();
+    },
+    viewState() { const value = binding.viewState(); return { ...value, topOffset: value.scrollTop > 0 ? (value.scrollAnchor?.position ?? value.selection.head) : 0 }; },
+    restoreViewState(value) {
+      const atTop = value.scrollTop !== undefined && value.scrollTop <= 0;
+      const scrollAnchor = atTop ? undefined : (value.scrollAnchor ?? (value.topOffset !== undefined ? { position: value.topOffset, offset: 0 } : undefined));
+      binding.restoreViewState({ ...value, scrollAnchor });
+      if (value.selection) pendingSelection = binding.viewState().selection;
+    },
+  };
+}
