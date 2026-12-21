@@ -18,14 +18,15 @@ for (const item of [...contextItems, ...submenus.flatMap(({ id }) => menus[id])]
   assert.ok(command, item.command);
   for (const language of titles) assert.ok(language[command.title.slice(1, -1)], command.title);
 }
-const built = await build({ stdin: { contents: 'export { nativeMenu } from "./src/webview/native-menu"; export { attachTableContextMenu } from "./core/editor/features/table/contextMenu";', resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'iife', globalName: 'MenuAdapter', write: false });
+const built = await build({ stdin: { contents: 'export { nativeMenu } from "./src/webview/native-menu"; export { editorContextMenu } from "./src/webview/context-menu"; export { attachTableContextMenu } from "./core/editor/features/table/contextMenu";', resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'iife', globalName: 'MenuAdapter', write: false });
 const window = new Window({ url: 'https://paraflow.test/', width: 1200, height: 900, settings: { enableJavaScriptEvaluation: true, disableCSSFileLoading: true } });
 const document = window.document;
 document.body.innerHTML = '<main></main>';
 const root = document.querySelector('main');
 let source = 'original', executed = 0, restored = 0;
 const sent = [], errors = [];
-const adapter = window.eval(built.outputFiles[0].text + '\nMenuAdapter;').nativeMenu(root, () => source, m => sent.push(m), e => errors.push(e));
+const { nativeMenu, editorContextMenu, attachTableContextMenu } = window.eval(built.outputFiles[0].text + '\nMenuAdapter;');
+const adapter = nativeMenu(root, () => source, m => sent.push(m), e => errors.push(e));
 function open() {
   const event = new window.CustomEvent('paraflow-editor-context-menu', { bubbles: true, cancelable: true, detail: {
     groups: [[{ label: 'Table', groups: [[{ label: 'Insert row', run: () => executed++ }, { label: 'Disabled', disabled: true, run: () => { throw Error('disabled action'); } }]] }]],
@@ -47,10 +48,26 @@ adapter.dispose(); assert.deepEqual(errors, []);
 document.body.append(root);
 root.innerHTML = '<table><tr><td><div contenteditable="true">Cell</div></td></tr></table><button>More</button>';
 const cell = root.querySelector('td'), editable = root.querySelector('[contenteditable]'), more = root.querySelector('button');
-const tableAdapter = window.eval(built.outputFiles[0].text + '\nMenuAdapter;');
+// Keyboard invocation still carries screen coordinates. Use the actual
+// selection, then let the next pointer invocation target the clicked point.
+let point;
+const menuBinding = {
+  contextState(position) { point = position; return { selection: true, editable: true }; },
+  revision: () => 1, viewState: () => ({ selection: { anchor: 0, head: 4 } }),
+};
+const context = editorContextMenu(root, () => menuBinding, () => 'LivePreview', () => true);
+const trigger = () => root.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, clientX: 95, clientY: 560 }));
+root.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true }));
+trigger();
+assert.ok(JSON.parse(root.dataset.vscodeContext).pfSelection);
+assert.equal(point, undefined);
+trigger();
+assert.equal(point.x, 95);
+assert.equal(point.y, 560);
+context.dispose();
 let menuRequest, selectionRestored = false;
 root.addEventListener('paraflow-editor-context-menu', event => { event.preventDefault(); menuRequest = event.detail; });
-const detach = tableAdapter.attachTableContextMenu({ composing: false }, root, {
+const detach = attachTableContextMenu({ composing: false }, root, {
   more, address: () => ({ row: 0, column: 0 }), selected: () => null,
   focusCell: () => true, currentCell: () => cell,
   captureFocus: () => () => {
@@ -85,7 +102,7 @@ const session = {
   apply(changes) { for (const c of [...changes].reverse()) md = md.slice(0, c.from) + c.insert + md.slice(c.to); rev++; subs.forEach(fn => fn(session.snapshot())); },
 };
 const editorEl = document.querySelector('#editor');
-const liveAdapter = window.eval(built.outputFiles[0].text + '\nMenuAdapter;').nativeMenu(editorEl, () => md, m => liveMenus.push(m), e => liveErrors.push(String(e)));
+const liveAdapter = nativeMenu(editorEl, () => md, m => liveMenus.push(m), e => liveErrors.push(String(e)));
 const binding = core.mount('live', editorEl, session, e => liveErrors.push(String(e)), () => {});
 await new Promise(resolve => setTimeout(resolve, 100));
 

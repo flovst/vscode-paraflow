@@ -6,6 +6,8 @@ export async function testContextMenu(api: any, root: vscode.Uri, waitFor: (f: (
   const commands = await vscode.commands.getCommands();
   for (const action of contextActions) assert.ok(commands.includes('paraflow.context.' + action), action);
   const file = vscode.Uri.joinPath(root, 'Context.md'), key = file.toString();
+  const assets = vscode.extensions.getExtension('flovst.paraflow')!.extensionUri;
+  await vscode.workspace.fs.copy(vscode.Uri.joinPath(assets, 'assets/icon.png'), vscode.Uri.joinPath(root, 'sample.png'));
   const fence = String.fromCharCode(96).repeat(3);
   let expected = ['Alpha Beta', '', '[link](#Title) and [[Context|Wiki]]', '', '## Title', '', fence + 'js',
     'const z = 1;', fence, '', '> [!note]- Details', '> Inside', '', '![Test](sample.png)', '', 'End'].join('\n');
@@ -56,6 +58,7 @@ export async function testContextMenu(api: any, root: vscode.Uri, waitFor: (f: (
   assert.ok(read.pfLink && !read.pfFormat && !read.pfEditable && read.preventDefaultContextMenuItems);
   await invoke(read, 'bold');
   assert.equal((await edit()).text, expected);
+  await waitFor(async () => (await edit({ images: true })).images.some(([w]: number[]) => w > 0), 'context image loaded');
   assert.ok((await capture(undefined, undefined, 'article img')).pfImage);
   assert.ok((await capture(undefined, undefined, 'article pre code')).pfCode);
   assert.deepEqual(mounted().errors, []);

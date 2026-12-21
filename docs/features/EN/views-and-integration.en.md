@@ -35,7 +35,7 @@ VS Code's right status bar shows the current line/column (in LivePreview and Sou
 
 ## Context menu
 
-Right-click the document in LivePreview or SourceMode. Use **Text Formatting** to style the selection, **Paragraph Formatting** to change headings, lists and quotes, or **Insert** to add a link, table, code block or math block.
+In LivePreview or SourceMode, right-click the document or press the Menu key. Use the arrow keys to open a submenu and `Esc` to go back. Use **Text Formatting** to style the selection, **Paragraph Formatting** to change headings, lists and quotes, or **Insert** to add a link, table, code block or math block.
 
 Right-click a link or image to open it or copy its address. A code block offers **Copy Code**. In LivePreview, right-click a Callout to change its type or toggle a foldable Callout. Table cells keep their own row, column and alignment actions.
 
