@@ -1,5 +1,5 @@
 {
-  "paraflow.description": "在同一标签页中编辑、阅读和查看 Markdown 源码，支持实时预览、表格编辑与离线数学公式。",
+  "paraflow.description": "一个 Typora 风格的 Markdown 编辑器（VS Code 版本）",
   "paraflow.openMathPreamble.title": "打开工作区数学宏文件 (preamble.sty)",
   "paraflow.reloadMathPreamble.title": "重新加载工作区数学宏",
   "paraflow.importMathPreamble.title": "导入工作区数学宏",

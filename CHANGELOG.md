@@ -1,12 +1,20 @@
 # Changelog
 
-## 0.2.0
+## 0.1.3
 
 - Complete Wiki links and headings as you type. Follow aliases, choose between matching notes and pick up file changes in the current workspace folder.
 - Render Mermaid diagrams offline in LivePreview and ReadingView. Click a diagram to edit its source and see changes as you type.
 - Paste screenshots or drop files into local notes. ParaFlow stores the files beside each note and inserts relative Markdown links.
 - Format text and paragraphs or insert content from the VS Code context menu. Right-click a link, image, code block or Callout for related actions.
 - Keep nested list markers round or square at fractional zoom levels.
+
+## 0.1.2
+
+- Updated the English and Chinese descriptions of ParaFlow and its Typora-style editing features.
+
+## 0.1.1
+
+- Restored the full README with feature examples and demo links on the Marketplace.
 
 ## 0.1.0 · First public release
 
