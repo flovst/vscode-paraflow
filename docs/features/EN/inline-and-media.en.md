@@ -19,8 +19,6 @@ For Markdown links, autolinks, and heading anchor links:
 - **`Shift + Click` / drag:** extends text selection normally.
 - In ReadingView (`Ctrl + E`), a plain click navigates directly to the link target.
 
-> Note: Standard relative Markdown links, external URLs, and in-page heading anchors are supported; workspace-wide `[[Wiki link]]` indexing is not yet implemented.
-
 #### Images and comments
 
 <video src="../assets/videos/inline/edit-image.mp4" controls=""></video>

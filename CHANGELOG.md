@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.0.4
+## 0.1.0 · First public release
+
+- Write, read, and edit Markdown source in one VS Code tab.
+- Edit nested lists, tasks, quotes, and tables directly in live preview.
+- Preview math offline, share macros across a workspace, and reference numbered equations.
+- Follow links to headings across files and search inside tables and folded Callouts.
+- Follow VS Code’s colors or choose one of five built-in themes.
+
+## 0.0.4 · Private preview
 
 - Keep typing outside closed code fences when removing an empty list item. Preserve the starting number and authored blank lines when leaving a list.
 - Restore the caret after undo and redo across editing modes, and keep the latest settings when input composition ends.

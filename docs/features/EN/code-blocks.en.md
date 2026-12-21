@@ -22,8 +22,6 @@ Type ` ``` ` followed by a language identifier (such as ` ```typescript `) and p
 
 When word wrap is enabled (on by default), long code lines wrap cleanly inside the code block container just like VS Code's editor Word Wrap; turning it off displays a horizontal scrollbar instead.
 
-> Note: Mermaid diagram rendering is not yet bundled in this version—`mermaid` blocks remain displayed and editable as standard fenced code blocks across all views.
-
 ## Settings
 
 Search Settings for `@ext:flovst.paraflow` under **Tables and Content**:

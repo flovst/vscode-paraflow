@@ -22,4 +22,4 @@ These guides cover ParaFlow for VS Code's structured editing features, view mode
 
 Search VS Code Settings for `@ext:flovst.paraflow`, or choose **ParaFlow: Open ParaFlow Settings** from the editor tab’s `...` menu. The 44 settings are grouped under **Appearance**, **Editing and Selection**, **Tables and Content**, **SourceMode**, **Math**, and **Status Bar**.
 
-See the [project README](../README.md) for installation, default editor association, building from source, and known limitations.
+See the [project README](../README.md) for installation, setting the default editor, and building from source.

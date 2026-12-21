@@ -19,8 +19,6 @@ ParaFlow 在实时预览中弱化管理行内 Markdown 标记，并提供符合�
 - **`Shift + 单击` / 鼠标拖动**：正常扩展文字选区
 - 在阅读视图（ReadingView，`Ctrl + E`）中，普通单击直接执行链接导航
 
-> 说明：当前版本支持标准 Markdown 相对路径链接、外部链接与页内标题跳转，尚未提供跨工作区的 `[[Wiki 链接]]` 自动索引。
-
 #### 图片与注释
 
 <video src="../assets/videos/inline/edit-image.mp4" controls=""></video>

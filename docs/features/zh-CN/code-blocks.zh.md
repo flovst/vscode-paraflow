@@ -22,8 +22,6 @@ ParaFlow 为围栏代码块（Fenced Code Blocks）提供：
 
 开启自动折行（默认开启）时，超长代码行会在代码块容器内自动换为多行显示，行为与 VS Code 编辑器的 Word Wrap 一致；关闭后则显示横向滚动条。
 
-> 说明：当前版本尚未内置 Mermaid 图表渲染服务，`mermaid` 代码块在各视图中均保留为标准代码块源码展示。
-
 ## 设置
 
 在 VS Code 设置 `@ext:flovst.paraflow` 的 **表格与内容** 分组中调整：
