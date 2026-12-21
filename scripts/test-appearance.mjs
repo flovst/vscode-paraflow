@@ -33,6 +33,23 @@ for(const source of ['![alt](image.png)\n\nAfter','Before\n\n![alt](image.png)',
  for(const id of ['github','newsprint','night','pixyll','whitey','vscode','untrusted']){
   core.configureAppearance(id);assert.deepEqual(binding.viewState().selection,before,'appearance preserves selection');assert.equal(session.snapshot().text,source);assert.equal(w.document.documentElement.dataset.paraflowTheme, ['vscode','untrusted'].includes(id)?undefined:id);
  }
+ const root = w.document.documentElement;
+ for (const id of ['github', 'newsprint', 'pixyll', 'whitey']) {
+  for (const [choice, hostDark, expected] of [['auto', true, 'dark'], ['auto', false, 'light'], ['light', true, 'light'], ['dark', false, 'dark']]) {
+   core.configureAppearance(id, { 'appearance.colorScheme': choice, 'host.dark': hostDark });
+   assert.equal(root.dataset.paraflowColorScheme, expected, id + ' ' + choice);
+   assert.deepEqual(binding.viewState().selection, before);
+   if (id === 'github') {
+    const props = ['foreground', 'background', 'accent'].map(name => root.style.getPropertyValue('--paraflow-' + name));
+    assert.deepEqual(props, expected === 'dark' ? ['#dadada', '#1c1c1c', '#58a6ff'] : ['#333333', '#ffffff', '#4183c4']);
+   }
+  }
+ }
+ core.configureAppearance('night', { 'appearance.colorScheme': 'light' });
+ assert.equal(root.dataset.paraflowColorScheme, 'dark');
+ core.configureAppearance('vscode', { 'appearance.colorScheme': 'dark' });
+ assert.equal(root.dataset.paraflowColorScheme, undefined);
+ assert.equal(root.style.getPropertyValue('--paraflow-background'), '');
  binding.destroy();const reading=core.mountReading(w.document.querySelector('#editor'),session,e=>errors.push(String(e)),()=>{},()=>{});
  for(const id of ['night','github']){core.configureAppearance(id);assert.equal(session.snapshot().text,source);assert.ok(w.document.querySelector('.paraflow-reading article').textContent.includes('Before inline'));}reading.destroy();
 }

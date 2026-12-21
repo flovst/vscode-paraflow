@@ -1,7 +1,6 @@
 **
 !package.json
 !package.nls*.json
-!README.md
 !README.zh.md
 !CHANGELOG.md
 !LICENSE

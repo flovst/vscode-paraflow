@@ -19,6 +19,10 @@ export class ModeViews {
   }
   show(mode: ParaFlowMode, view?: ViewPosition): EditorBinding {
     const wasEditing = this.current !== undefined && this.current !== 'ReadingView';
+    if (this.current && this.current !== mode) {
+      const leaving = wasEditing ? this.editHost : this.readHost;
+      for (const video of leaving.querySelectorAll('video')) video.pause();
+    }
     this.current = mode;
     this.editHost.hidden = mode === 'ReadingView';
     this.readHost.hidden = mode !== 'ReadingView';

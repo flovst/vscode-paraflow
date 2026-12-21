@@ -2,6 +2,8 @@ import { createFileTransfers } from '../src/webview/attachments';
 import { renderMermaid } from './mermaid';
 import { wikiCompletion } from '../src/webview/wiki-completion';
 export { configureAppearance } from './appearance';
+import { htmlPreviewRenderer } from '../core/editor/features/htmlBlockPresentation';
+import { renderHtmlPreview } from './reading';
 export { mountReading } from './reading';
 import { mountCodeMirrorView } from '../core/editor/codeMirrorView';
 import { createHostView } from '../src/webview/core-view';
@@ -21,7 +23,8 @@ export const mount: CoreAPI['mount'] = (mode, parent, session, onError, command,
   const binding = mountCodeMirrorView(mode, document, parent, session, onError, {
     nativeFind: document.body.dataset.nativeFind === 'true',
     editorDisplay, renderMermaid,
-    hostExtensions: [transfers.extension, wikiSearch ? wikiCompletion(wikiSearch) : []],
+    hostExtensions: [transfers.extension, wikiSearch ? wikiCompletion(wikiSearch) : [],
+      htmlPreviewRenderer.of(source => renderHtmlPreview(source, resources, openLink))],
     confirmMerge: () => document.body.dataset.confirmMerge !== 'false',
     htmlTableResources: resources,
     ...(openLink ? { links: {

@@ -58,10 +58,32 @@ button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0969da); ou
 #editor .cm-scroller { overflow: auto; font-family: var(--paraflow-font-family); line-height: var(--paraflow-document-line-height, 1.75); }
 #editor .cm-content { max-width: calc(var(--paraflow-document-width, 792px) + 88px); margin: 0 auto; box-sizing: border-box; padding: 36px 44px 160px; min-width: 0; flex: 1; }
 #editor .cm-cursor { border-left-color: var(--paraflow-foreground); }
-/* CM's projected selection layer sits ABOVE text. Keep its translucent core
-   paint; an opaque VS Code token here hides the selected glyphs. */
-#editor .cm-selectionLayer:not(.paraflow-list-selection-layer) .cm-selectionBackground { background: var(--vscode-editor-inactiveSelectionBackground, #0969da20); }
-#editor .cm-focused .cm-selectionLayer:not(.paraflow-list-selection-layer) .cm-selectionBackground { background: var(--vscode-editor-selectionBackground, #0969da30); }
+/* Source and native ranges paint behind the text. Projected LivePreview
+   ranges paint above it, so their colors must stay translucent. */
+#editor {
+  --paraflow-selection: var(--vscode-editor-selectionBackground, #add6ff);
+  --paraflow-selection-inactive: var(--vscode-editor-inactiveSelectionBackground, #e5ebf1);
+  --paraflow-selection-overlay: color-mix(in srgb, var(--vscode-focusBorder, #007acc) 30%, transparent);
+}
+:root[data-paraflow-color-scheme="light"] #editor {
+  --paraflow-selection: #add6ff;
+  --paraflow-selection-inactive: #dce8f4;
+  --paraflow-selection-overlay: rgb(0 127 255 / 32%);
+}
+:root[data-paraflow-color-scheme="dark"] #editor {
+  --paraflow-selection: #264f78;
+  --paraflow-selection-inactive: #3a4653;
+  --paraflow-selection-overlay: rgb(58 112 238 / 32%);
+}
+/* LivePreview paints above the glyphs. Keep dark ink dark and light ink
+   light, including Night's lower-contrast body text. */
+:root[data-paraflow-color-scheme="light"] #editor .paraflow-list-selection .paraflow-list-selection-layer { mix-blend-mode: darken; }
+:root[data-paraflow-color-scheme="dark"] #editor .paraflow-list-selection .paraflow-list-selection-layer { mix-blend-mode: lighten; }
+#editor .cm-editor { --paraflow-focused-selection: var(--paraflow-selection); }
+#editor .cm-selectionLayer:not(.paraflow-list-selection-layer) .cm-selectionBackground { background: var(--paraflow-selection-inactive); }
+#editor .cm-focused .cm-selectionLayer:not(.paraflow-list-selection-layer) .cm-selectionBackground { background: var(--paraflow-selection); }
+#editor .paraflow-list-selection-layer .cm-selectionBackground { background: color-mix(in srgb, var(--paraflow-selection-overlay) 50%, transparent); }
+#editor .cm-focused .paraflow-list-selection-layer .cm-selectionBackground { background: var(--paraflow-selection-overlay); }
 #editor .cm-focused { outline: none; }
 #editor a { color: var(--paraflow-accent); }
 #editor .paraflow-document-search-box {
@@ -96,7 +118,8 @@ button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0969da); ou
 .paraflow-reading .reading-search-source { position: absolute; top: 40px; inset-inline: 44px; margin: 0; z-index: 5; border: 1px solid var(--vscode-focusBorder); background: var(--vscode-editorWidget-background); font-size: 13px; }
 .paraflow-reading .reading-search-match { outline: 1px solid var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder)); outline-offset: 2px; }
 .paraflow-reading mark { background: var(--vscode-editor-findMatchBackground, #ffcc6655); color: inherit; }
-.paraflow-reading ::selection { background: var(--vscode-editor-selectionBackground); color: var(--vscode-editor-selectionForeground, inherit); }
+.paraflow-reading ::selection { background: var(--paraflow-selection); color: var(--vscode-editor-selectionForeground, inherit); }
+:root[data-paraflow-color-scheme] .paraflow-reading ::selection { color: inherit; }
 body.vscode-high-contrast .paraflow-reading ::selection,
 body.vscode-high-contrast-light .paraflow-reading ::selection { background: var(--vscode-editor-foreground); color: var(--vscode-editor-background); }
 @media (max-width: 620px) { .paraflow-reading { padding: 24px 18px 100px; } }
@@ -141,6 +164,8 @@ body.vscode-high-contrast-light .paraflow-reading ::selection { background: var(
 
 /* The Webview host supplies generic code colors; content must own its palette. */
 #editor .paraflow-reading :is(pre, code) { color: var(--paraflow-foreground); }
+#editor video { display: block; max-width: 100%; max-height: 75vh; margin-inline: auto; cursor: auto; }
+#editor details.paraflow-html-block pre { white-space: pre; overflow: auto; background: var(--paraflow-code-background, #8881); padding: .6em; }
 #editor .paraflow-reading pre.paraflow-reading-code { padding: 8px 0; }
 #editor .paraflow-reading pre.paraflow-rendered-diagram { background: transparent; border-color: transparent; }
 #editor .paraflow-rendered-diagram .paraflow-reading-code-scroll { display: none; }
@@ -181,23 +206,6 @@ body.vscode-high-contrast-light .paraflow-reading ::selection { background: var(
 :root[data-paraflow-theme="whitey"] #editor tr { border-top: 1px solid #ddd; }
 :root[data-paraflow-theme="night"] #editor { --paraflow-table-header: transparent; }
 #editor .paraflow-html-table tr:nth-child(even) { background: var(--paraflow-table-alternate, transparent); }
-.paraflow-status-menu {
-  position: absolute; right: 8px; bottom: 8px; z-index: 1000;
-  min-width: 180px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto;
-  padding: 4px 0; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, #8883));
-  border-radius: 6px; box-shadow: 0 4px 16px var(--vscode-widget-shadow, #0002);
-  background: var(--vscode-menu-background, var(--vscode-editor-background));
-  color: var(--vscode-menu-foreground, var(--vscode-foreground));
-  font: 13px/1.5 var(--vscode-font-family, sans-serif);
-}
-.paraflow-status-menu-title { padding: 6px 14px; color: var(--vscode-descriptionForeground); border-bottom: 1px solid var(--vscode-menu-separatorBackground, #8882); margin-bottom: 3px; }
-.paraflow-status-menu button { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; text-align: left; width: 100%; padding: 3px 12px; border: 0; border-radius: 0; font: inherit; }
-.paraflow-status-menu button:is(:hover, :focus-visible) { background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground)); color: var(--vscode-menu-selectionForeground, inherit); outline: 1px solid var(--vscode-menu-selectionBorder, transparent); outline-offset: -1px; }
-.paraflow-status-menu-detail { font-variant-numeric: tabular-nums; }
-.paraflow-status-menu[data-kind=statistics] button { grid-template-columns: 12px 1fr 72px; }
-.paraflow-status-menu[data-kind=statistics] .paraflow-status-menu-detail { grid-column: 2; grid-row: 1; text-align: right; }
-.paraflow-status-menu[data-kind=statistics] button > span:nth-child(2) { grid-column: 3; grid-row: 1; }
-
 #editor .cm-content, #editor .paraflow-reading article { font-weight: var(--paraflow-font-weight, inherit); }
 body[data-indent=true] #editor :is(.cm-line.paraflow-body-paragraph-start, .paraflow-reading article > p:not(:has(img))) { text-indent: 2em; }
 body[data-spacing=true] #editor .paraflow-reading article > p { margin-block: 0 var(--paraflow-body-gap-override); }

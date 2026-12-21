@@ -242,7 +242,7 @@ const pairedThemes: Partial<Record<DocumentThemeId, DocumentThemeId>> = {
   "vnote-vue-light": "vnote-vue-dark",
 };
 
-function documentThemePalette(
+export function documentThemePalette(
   id: string,
   dark: boolean,
 ): DocumentPalette | undefined {
@@ -300,7 +300,7 @@ function paletteRules(palette: DocumentPalette): string {
     --paraflow-code-background: ${codeBackground};
     --paraflow-code-border: ${codeBorder};
     --paraflow-inline-code-background: ${palette.inlineCode};
-    --paraflow-source-link: ${palette.accent};
+    --paraflow-source-link: var(--paraflow-accent, ${palette.accent});
     --paraflow-table-border: ${tableBorder};
     --paraflow-table-header: ${tableHeader};
     --paraflow-table-alternate: ${tableAlternate};
@@ -384,7 +384,7 @@ export const DOCUMENT_THEME_CSS =
       --paraflow-table-cell-vertical-align: middle;
     }
     :root[data-paraflow-theme="github"] :is(article h6, .cm-line.paraflow-heading-6) {
-      color: #777777;
+      color: var(--paraflow-quote-color);
     }
     :root[data-paraflow-theme="paraflow-classic"] {
       --paraflow-list-row-padding: .3em;

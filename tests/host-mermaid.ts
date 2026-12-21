@@ -12,6 +12,10 @@ export async function testMermaid(api: any, root: vscode.Uri, waitFor: (f: () =>
   const settings = vscode.workspace.getConfiguration('paraflow', file);
   const theme = (name?: string) => settings.update('theme', name, vscode.ConfigurationTarget.Workspace);
   const saved = settings.inspect<string>('theme')?.workspaceValue;
+  const workbench = vscode.workspace.getConfiguration('workbench');
+  const savedWorkbench = workbench.inspect<string>('colorTheme')?.workspaceValue;
+  const setWorkbench = (name?: string) => workbench.update('colorTheme', name, vscode.ConfigurationTarget.Workspace);
+  const scheme = async () => (await edit({ settings: true })).scheme;
   await vscode.workspace.fs.writeFile(file, Buffer.from(original));
   const open = async () => {
     await vscode.commands.executeCommand('vscode.openWith', file, 'paraflow.editor', { preview: false });
@@ -35,16 +39,23 @@ export async function testMermaid(api: any, root: vscode.Uri, waitFor: (f: () =>
     return info;
   }
   try {
+    await setWorkbench('Default Light Modern');
     await theme('github');
     await open();
+    await waitFor(async () => await scheme() === 'light', 'GitHub follows the light workbench');
     const light = await check('起点');
     assert.equal(light.companion, false);
-    await theme('night');
+    assert.ok(light.diagram);
+    await setWorkbench('Default Dark Modern');
     await waitFor(async () => {
       const info = await diagram();
-      return info.theme === 'night' && info.diagram && info.diagram !== light.diagram;
-    }, 'night diagram');
+      return info.theme === 'github' && info.diagram && info.diagram !== light.diagram;
+    }, 'GitHub diagram repaints when the workbench turns dark');
     const dark = await check('终点');
+    assert.equal(await scheme(), 'dark');
+    await theme('night');
+    await waitFor(async () => (await diagram()).theme === 'night', 'Night theme applied');
+    assert.equal((await check('终点')).diagram, dark.diagram, 'Night reuses the GitHub dark diagram');
     assert.equal(dark.text, original);
     await mode('paraflow.reading', 'ReadingView');
     const reading = await check('起点');
@@ -77,5 +88,8 @@ export async function testMermaid(api: any, root: vscode.Uri, waitFor: (f: () =>
     assert.deepEqual(mounted().errors, []);
     console.log('MERMAID HOST PASS: light/dark, three modes, edit, recovery from errors and saved file.');
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
-  } finally { await theme(saved); }
+  } finally {
+    await setWorkbench(savedWorkbench);
+    await theme(saved);
+  }
 }

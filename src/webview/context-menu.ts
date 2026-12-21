@@ -31,7 +31,7 @@ export function editorContextMenu(
   const capture = (event: MouseEvent) => {
     const binding = getBinding(), target = event.target as HTMLElement;
     pending = undefined;
-    if (!binding || event.defaultPrevented || target.closest('input, textarea, .paraflow-document-search, .paraflow-status-menu')) {
+    if (!binding || event.defaultPrevented || target.closest('input, textarea, .paraflow-document-search')) {
       root.dataset.vscodeContext = '{}';
       return;
     }

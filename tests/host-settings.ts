@@ -66,6 +66,83 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
   const read = async()=>JSON.parse(await api.testDocument(key,{settings:true}));
   const original = await read();
   await api.testDocument(key,{position:1,selectionEnd:4});
+  const workbench = vscode.workspace.getConfiguration('workbench');
+  async function checkSelection(mode: string, scheme: string) {
+    const state = JSON.parse(await api.testDocument(key, { selectionPaint: true, position: 1, selectionEnd: 4 }));
+    const dark = scheme === 'dark';
+    const projected = dark ? 'rgba(58, 112, 238, 0.32)' : 'rgba(0, 127, 255, 0.32)';
+    const native = dark ? 'rgb(38, 79, 120)' : 'rgb(173, 214, 255)';
+    assert.equal(state.mode, mode, JSON.stringify(state));
+    if (mode === 'projected') assert.equal(state.blend, dark ? 'lighten' : 'darken');
+    assert.equal(state.color, mode === 'projected' ? projected : native, JSON.stringify(state));
+  }
+  const prior = workbench.inspect('colorTheme')?.workspaceValue;
+  try {
+    await set('theme', 'github');
+    for (const [host, choice, expected] of [
+      ['Default Dark Modern', 'auto', 'dark'], ['Default Light Modern', 'auto', 'light'],
+      ['Default Light Modern', 'dark', 'dark'], ['Default Dark Modern', 'light', 'light'],
+    ]) {
+      await workbench.update('colorTheme', host, vscode.ConfigurationTarget.Workspace);
+      await set('appearance.colorScheme', choice);
+      await wait(async () => { const s = await read(); return s.theme === 'github' && s.scheme === expected; }, host + ' ' + choice);
+      const state = await read();
+      assert.deepEqual(state.selection, { anchor: 1, head: 4 });
+      await checkSelection('projected', expected);
+      console.log('GITHUB PALETTE', host, choice, state.scheme, state.palette.join(' '));
+      assert.deepEqual(state.palette, expected === 'dark'
+        ? ['#dadada', '#1c1c1c', '#58a6ff', '#333333', '#282828', '#b3b3b3', '#ff7b72']
+        : ['#333333', '#ffffff', '#4183c4', '#dfe2e5', '#f8f8f8', '#777777', '#a626a4']);
+    }
+    for (const [command, mode] of [['source', 'source'], ['reading', 'reading']]) {
+      await vscode.commands.executeCommand('paraflow.' + command);
+      for (const color of ['light', 'dark']) {
+        await set('appearance.colorScheme', color);
+        await wait(async () => (await read()).scheme === color, mode + ' applies ' + color);
+        await checkSelection(mode, color);
+      }
+    }
+    await vscode.commands.executeCommand('paraflow.live');
+    await set('appearance.colorScheme', 'light');
+    await wait(async () => (await read()).scheme === 'light', 'light before preview');
+    const preview = vscode.commands.executeCommand('paraflow.chooseColorScheme');
+    try {
+      await wait(async () => {
+        if ((await read()).scheme === 'dark') return true;
+        await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+        return false;
+      }, 'preview scheme without writing configuration');
+      assert.equal(vscode.workspace.getConfiguration('paraflow', uri).get('appearance.colorScheme'), 'light');
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+      await preview;
+    }
+    await wait(async () => (await read()).scheme === 'light', 'cancel restores the previous scheme');
+    await set('appearance.colorScheme', 'auto');
+    for (const id of ['newsprint', 'pixyll', 'whitey', 'github']) {
+      await set('theme', id);
+      for (const [host, expected] of [['Default Light Modern', 'light'], ['Default Dark Modern', 'dark']]) {
+        await workbench.update('colorTheme', host, vscode.ConfigurationTarget.Workspace);
+        await wait(async () => {
+          const current = await read();
+          return current.theme === id && current.scheme === expected;
+        }, id + ' follows ' + host);
+        await checkSelection('projected', expected);
+      }
+    }
+    console.log('THEME FOLLOW PASS: GitHub, Newsprint, Pixyll and Whitey, including mixed host and content selection colors.');
+    await set('appearance.colorScheme', 'light');
+    await set('theme', 'night');
+    await wait(async () => {
+      const current = await read();
+      return current.theme === 'night' && current.scheme === 'dark';
+    }, 'Night keeps its dark palette');
+    await checkSelection('projected', 'dark');
+  } finally {
+    await workbench.update('colorTheme', prior, vscode.ConfigurationTarget.Workspace);
+    await set('appearance.colorScheme');
+    await set('theme');
+  }
   await set('appearance.fontSize',21);
   await set('tables.wordWrap',false);
   await set('lists.markerStyle','square');

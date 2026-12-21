@@ -4,6 +4,8 @@
 
 ParaFlow 是一个尝试将 Typora 中的部分功能/体验迁移到 VS Code 中的插件，比如段落控制、list 编辑、公式编辑等。
 
+![VS Code 中的 ParaFlow 使用 GitHub 深色主题展示公式、表格和笔记链接](docs/features/assets/images/paraflow-zh.png)
+
 ## 主要功能
 
 ### 段落

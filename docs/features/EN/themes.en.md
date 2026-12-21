@@ -6,14 +6,16 @@ ParaFlow lets you either follow VS Code's active workbench colors or switch amon
 
 ## Use
 
-Open the editor tab `...` menu and choose **ParaFlow: Choose Content Theme** (or run `ParaFlow: Choose Content Theme` from the Command Palette) to switch live among six options:
+Run **ParaFlow: Choose Content Theme** from the Command Palette or the editor’s **…** menu. Move through the list to preview each theme. Press `Enter` to keep it or `Escape` to restore your previous theme.
 
 - **VS Code** (`vscode`, default): follows your active VS Code Light, Dark, or High Contrast workbench theme.
-- **GitHub** (`github`): crisp light documentation styling suited for technical notes and everyday writing.
+- **GitHub** (`github`): documentation styling suited for technical notes and everyday writing.
 - **Newsprint** (`newsprint`): warm serif newspaper typography designed for long-form reading and drafting.
 - **Night** (`night`): low-glare dark content theme.
 - **Pixyll** (`pixyll`): generous whitespace and bold heading hierarchy inspired by modern editorial layouts.
-- **Whitey** (`whitey`): centered top-level headings and compact body rhythm in a minimal light layout.
+- **Whitey** (`whitey`): centered top-level headings and compact body rhythm in a minimal layout.
+
+Use **ParaFlow: Choose Content Color Scheme** to follow VS Code or select a light or dark palette for GitHub, Newsprint, Pixyll and Whitey. Night stays dark. In automatic mode the palette updates as you switch workbench themes. Text selections follow the content palette.
 
 All bundled theme stylesheets and companion web fonts (along with KaTeX math fonts) are packaged locally for offline use. Menus, the Find bar, QuickPick, and the status bar continue to use VS Code's native workbench styling.
 
@@ -26,6 +28,7 @@ On top of any selected theme, you can customize individual typography properties
 | Setting | Purpose |
 | --- | --- |
 | `paraflow.theme` | Content theme: `vscode`, `github`, `newsprint`, `night`, `pixyll`, or `whitey` |
+| `paraflow.appearance.colorScheme` | Follow VS Code (`auto`), or choose `light` or `dark` |
 | `paraflow.appearance.fontFamily` | Custom body font-family list; leave empty for the theme font |
 | `paraflow.appearance.fontSize` | Body font size in pixels (`10`–`48`); leave empty for the theme default |
 | `paraflow.appearance.fontWeight` | Body font weight (`100`–`900`); leave empty for the theme default |

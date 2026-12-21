@@ -29,6 +29,8 @@ export function readSettings(extension: vscode.Extension<unknown>, document: vsc
     settings[key] = valid(raw, rule) ? raw : rule.default;
   }
   const tab = vscode.workspace.getConfiguration('editor', document).get<number>('tabSize');
+  const kind = vscode.window.activeColorTheme.kind;
+  settings['host.dark'] = kind === vscode.ColorThemeKind.Dark || kind === vscode.ColorThemeKind.HighContrast;
   settings['source.tabSize'] ??= tab && Number.isInteger(tab) ? Math.min(8, Math.max(1,tab)) : 4;
   return { type: 'appearance', theme: settings.theme, settings };
 }

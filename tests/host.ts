@@ -5,6 +5,7 @@ import { testModes } from './host-modes';
 import { testLinks } from './host-links';
 import { testWiki } from './host-wiki';
 import { testMermaid } from './host-mermaid';
+import { testHtmlBlocks } from './host-html-blocks';
 import { testAttachments } from './host-attachments';
 import { testContextMenu } from './host-context';
 import { testMath } from './host-math';
@@ -54,6 +55,7 @@ export async function run() {
   if (process.env.PARAFLOW_LINKS_ONLY) { await testLinks(api,root,waitFor); return; }
   const features = {
     PARAFLOW_WIKI_ONLY: testWiki, PARAFLOW_MERMAID_ONLY: testMermaid,
+    PARAFLOW_HTML_ONLY: testHtmlBlocks,
     PARAFLOW_ATTACHMENTS_ONLY: testAttachments, PARAFLOW_CONTEXT_ONLY: testContextMenu,
   };
   const selected = Object.entries(features).filter(([flag]) => process.env[flag]);

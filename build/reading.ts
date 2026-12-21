@@ -1,6 +1,6 @@
 import { renderMermaid } from './mermaid';
 import { editorDisplay } from './preferences';
-import type { CoreAPI } from '../src/webview/core-types';
+import type { CoreAPI, OpenLink } from '../src/webview/core-types';
 import type { ViewPosition } from '../src/shared/modes';
 import { codeDisplayOptions } from '../core/editor/displayPreference';
 import { READING_HEADING_ID_PREFIX, renderMarkdown, type MarkdownRenderContext } from '../core/preview/markdownRenderer';
@@ -11,6 +11,38 @@ import { createDocumentSearchBar, isPressed } from '../core/editor/documentSearc
 import { SearchQuery } from '@codemirror/search';
 import { EditorState } from '@codemirror/state';
 import { createCodeBlockDisplay } from '../core/preview/codeBlockDisplay';
+
+function bindTargets(article: HTMLElement, result: ReturnType<typeof renderMarkdown>, context: MarkdownRenderContext,
+  openLink?: OpenLink, fragmentTarget?: (fragment: string, encoded: string) => HTMLElement | null | undefined) {
+  const document = article.ownerDocument;
+  const relative = (target: { relativePath: string; fragment?: string }) => relativeMarkdownTarget(context.currentRelativePath, target.relativePath, context.policy) + (target.fragment ? '#' + encodeURIComponent(target.fragment) : '');
+  for (const element of article.querySelectorAll<HTMLElement>('[data-md-target]')) {
+    const target = result.targets.get(element.dataset.mdTarget!);
+    const href = target?.kind === 'wiki' ? '#' + encodeURIComponent(target.target) : target?.kind === 'external' ? target.url : target?.kind === 'local' ? relative(target) : target?.kind === 'fragment' ? '#' + encodeURIComponent(target.fragment) : undefined;
+    if (!target || !href) continue;
+    if (element.tagName === 'IMG' || element.tagName === 'VIDEO') {
+      element.dataset.paraflowPath = href;
+      element.setAttribute('src', new URL(href, document.body.dataset.resourceBase).href);
+    }
+    else { element.setAttribute('href', href); element.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      if (target.kind === 'fragment' && fragmentTarget) fragmentTarget(target.fragment, href.slice(1))?.scrollIntoView();
+      else if (target.kind === 'wiki') openLink?.(target.target, true);
+      else openLink?.(href);
+    });
+      element.dataset.paraflowLink = target.kind === 'wiki' ? target.target : href;
+    }
+  }
+}
+
+// Render mixed HTML widgets through the same sanitized pipeline as ReadingView.
+export function renderHtmlPreview(source: string, context: MarkdownRenderContext, openLink?: OpenLink) {
+  const holder = document.createElement('div');
+  const result = renderMarkdown(source, { ...context, blockDisplay: editorDisplay.get() });
+  holder.innerHTML = result.html;
+  bindTargets(holder, result, context, openLink);
+  return holder.firstElementChild as HTMLElement | null;
+}
 
 // Reuse the upstream sanitized renderer, source anchors, search UI and CM query engine.
 export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, onSelection, openLink) => {
@@ -47,7 +79,6 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
   let active = true;
   const context: MarkdownRenderContext = { rootPath: '/', currentRelativePath: document.body.dataset.notePath || 'document.md', policy: { caseSensitive: true }, absolutePath: (_root, relative) => '/' + relative,
     viewportAnchors: true, locale: document.documentElement.lang.startsWith('zh') ? 'zh-CN' : 'en-US' };
-  const relative = (target: { relativePath: string; fragment?: string }) => relativeMarkdownTarget(context.currentRelativePath, target.relativePath, context.policy) + (target.fragment ? '#' + encodeURIComponent(target.fragment) : '');
   function fragmentTarget(fragment: string, encoded: string) {
     if (!fragment) return;
     const byId = (id: string) => {
@@ -185,23 +216,7 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
     article.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'));
     article.querySelectorAll('input,textarea,select,button').forEach(e => e.setAttribute('disabled', ''));
     paintCode();
-    for (const element of article.querySelectorAll<HTMLElement>('[data-md-target]')) {
-      const target = result.targets.get(element.dataset.mdTarget!);
-      const href = target?.kind === 'wiki' ? '#' + encodeURIComponent(target.target) : target?.kind === 'external' ? target.url : target?.kind === 'local' ? relative(target) : target?.kind === 'fragment' ? '#' + encodeURIComponent(target.fragment) : undefined;
-      if (!target || !href) continue;
-      if (element.tagName === 'IMG') {
-        element.dataset.paraflowPath = href;
-        element.setAttribute('src', new URL(href, document.body.dataset.resourceBase).href);
-      }
-      else { element.setAttribute('href', href); element.addEventListener('click', e => {
-        e.preventDefault(); e.stopPropagation();
-        if (target.kind === 'fragment') fragmentTarget(target.fragment, href.slice(1))?.scrollIntoView();
-        else if (target.kind === 'wiki') openLink?.(target.target, true);
-        else openLink?.(href);
-      });
-        element.dataset.paraflowLink = target.kind === 'wiki' ? target.target : href;
-      }
-    }
+    bindTargets(article, result, context, openLink, fragmentTarget);
     if (wasTop) root.scrollTop = 0;
     else if (anchor) applyAnchor(anchor, root.scrollLeft, root.scrollTop);
     if (!search.dom.hidden) find();

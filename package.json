@@ -137,6 +137,11 @@
         "category": "ParaFlow"
       },
       {
+        "command": "paraflow.chooseColorScheme",
+        "title": "%paraflow.chooseColorScheme.title%",
+        "category": "ParaFlow"
+      },
+      {
         "command": "paraflow.openExternal",
         "title": "%paraflow.openExternal.title%",
         "category": "ParaFlow"
@@ -365,6 +370,11 @@
           "group": "paraflowModes@3"
         },
         {
+          "command": "paraflow.chooseColorScheme",
+          "when": "paraflow.active",
+          "group": "paraflowModes@4"
+        },
+        {
           "command": "paraflow.openExternal",
           "when": "activeCustomEditorId == paraflow.editor",
           "group": "paraflow@12"
@@ -435,6 +445,10 @@
         },
         {
           "command": "paraflow.chooseTheme",
+          "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.chooseColorScheme",
           "when": "paraflow.active"
         },
         {
@@ -793,12 +807,29 @@
             "scope": "resource",
             "order": 1
           },
+          "paraflow.appearance.colorScheme": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "light",
+              "dark"
+            ],
+            "enumItemLabels": [
+              "%paraflow.appearance.colorScheme.auto%",
+              "%paraflow.appearance.colorScheme.light%",
+              "%paraflow.appearance.colorScheme.dark%"
+            ],
+            "default": "auto",
+            "description": "%paraflow.appearance.colorScheme.description%",
+            "scope": "resource",
+            "order": 2
+          },
           "paraflow.appearance.fontFamily": {
             "default": "",
             "description": "%paraflow.appearance.fontFamily.description%",
             "type": "string",
             "scope": "resource",
-            "order": 2
+            "order": 3
           },
           "paraflow.appearance.fontSize": {
             "default": null,
@@ -810,7 +841,7 @@
             "minimum": 10,
             "maximum": 48,
             "scope": "resource",
-            "order": 3
+            "order": 4
           },
           "paraflow.appearance.fontWeight": {
             "default": null,
@@ -822,7 +853,7 @@
             "minimum": 100,
             "maximum": 900,
             "scope": "resource",
-            "order": 4
+            "order": 5
           },
           "paraflow.appearance.contentWidth": {
             "default": null,
@@ -834,7 +865,7 @@
             "minimum": 280,
             "maximum": 2400,
             "scope": "resource",
-            "order": 5
+            "order": 6
           },
           "paraflow.appearance.lineHeight": {
             "default": null,
@@ -846,7 +877,7 @@
             "minimum": 1,
             "maximum": 3,
             "scope": "resource",
-            "order": 6
+            "order": 7
           },
           "paraflow.appearance.accentColor": {
             "default": "",
@@ -854,7 +885,7 @@
             "type": "string",
             "pattern": "^(#[a-fA-F0-9]{6})?$",
             "scope": "resource",
-            "order": 7
+            "order": 8
           },
           "paraflow.lists.markerStyle": {
             "default": "layered",
@@ -873,7 +904,7 @@
               "%paraflow.lists.markerStyle.square%"
             ],
             "scope": "resource",
-            "order": 8
+            "order": 9
           }
         }
       },

@@ -1,4 +1,3 @@
-import type { StatusMenuAction } from './status-menu';
 import type { ParaFlowMode, ViewPosition } from './modes';
 import type { InputRecoveryMessage } from './input-recovery';
 export interface Snapshot { text: string; version: number; eol: '\n' | '\r\n'; ack?: string; rejected?: string; error?: string }
@@ -10,7 +9,7 @@ export function isHostCommand(value: unknown): value is HostCommand {
 }
 export interface TestResult { type: 'testResult'; id: string; text: string; error?: string }
 export interface MenuRequest { type: 'menu'; id: string; items: { id: string; label: string; description?: string }[] }
-export type ClientMessage = import('./attachments').AttachmentRequest | { type: 'attachmentWarning'; message: string } | StatusMenuAction | Edit | TestResult | MenuRequest | InputRecoveryMessage | { type: 'contentFocus'; focused: boolean } | { type: 'modeRejected'; requestId: number; error: string } | { type: 'mode'; mode: ParaFlowMode; view?: ViewPosition } | { type: 'ready' | 'mounted' } | { type: 'inputSettled'; version: number; requestId?: string; error?: string } | { type: 'command'; command: HostCommand; requestId?: string } | { type: 'recover'; text: string; id: string; compare?: boolean } | { type: 'selection'; anchor: number; head: number; version: number; conflict: boolean; view?: ViewPosition; selectedText?: string } | { type: 'openLink'; href: string; wiki?: boolean } | { type: 'wikiSearch'; id: number; query: string } | { type: 'error'; message: string; stack?: string };
+export type ClientMessage = import('./attachments').AttachmentRequest | { type: 'attachmentWarning'; message: string } | Edit | TestResult | MenuRequest | InputRecoveryMessage | { type: 'contentFocus'; focused: boolean } | { type: 'modeRejected'; requestId: number; error: string } | { type: 'mode'; mode: ParaFlowMode; view?: ViewPosition } | { type: 'ready' | 'mounted' } | { type: 'inputSettled'; version: number; requestId?: string; error?: string } | { type: 'command'; command: HostCommand; requestId?: string } | { type: 'recover'; text: string; id: string; compare?: boolean } | { type: 'selection'; anchor: number; head: number; version: number; conflict: boolean; view?: ViewPosition; selectedText?: string } | { type: 'openLink'; href: string; wiki?: boolean } | { type: 'wikiSearch'; id: number; query: string } | { type: 'error'; message: string; stack?: string };
 export const normalize = (text: string) => text.replace(/\r\n/g, '\n');
 
 /** Offsets are UTF-16 code units in the normalized CodeMirror document. */

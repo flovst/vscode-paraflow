@@ -114,7 +114,7 @@ declare module "vfile" {
 const sanitizeSchema: SanitizeSchema = {
   ...defaultSchema,
   clobberPrefix: "",
-  tagNames: [...defaultSchema.tagNames!, "mark", "u"],
+  tagNames: [...defaultSchema.tagNames!, "mark", "u", "video"],
   attributes: {
     ...defaultSchema.attributes,
     details: [...(defaultSchema.attributes?.details ?? []), "open"],
@@ -136,6 +136,7 @@ const sanitizeSchema: SanitizeSchema = {
       "dataMdHtmlTable",
     ],
     img: [...(defaultSchema.attributes?.img ?? []), "dataMdTarget", "width"],
+    video: ["controls", "preload", "dataMdTarget"],
     sub: [
       ...(defaultSchema.attributes?.sub ?? []),
       ["className", "paraflow-live-subscript"],
@@ -452,7 +453,7 @@ function disabledTarget(
   };
 }
 
-function imageTarget(
+function mediaTarget(
   source: string,
   context: ResourceContext,
   base: "note" | "root",
@@ -542,11 +543,22 @@ function transformTargets(tree: HastRoot, data: MarkdownRenderData): void {
         }
       }
 
+      if (child.tagName === "video" && typeof props.src === "string") {
+        const target = mediaTarget(props.src, data.context, "note");
+        const targetId = registerTarget(data, target);
+        if (target.kind === "local") {
+          child.properties = { controls: true, preload: "metadata", dataMdTarget: targetId };
+        } else {
+          parent.children[index] = disabledTarget(child, targetId, [text(props.src)]);
+        }
+        continue;
+      }
+
       if (child.tagName === "img") {
         const wiki = typeof props.dataMdWikiImage === "string";
         const source = wiki ? props.dataMdWikiImage : props.src;
         if (typeof source === "string") {
-          const target = imageTarget(
+          const target = mediaTarget(
             source,
             data.context,
             wiki ? "root" : "note",

@@ -6,7 +6,13 @@
 - Render Mermaid diagrams offline in LivePreview and ReadingView. Click a diagram to edit its source and see changes as you type.
 - Paste screenshots or drop files into local notes. ParaFlow stores the files beside each note and inserts relative Markdown links.
 - Format text and paragraphs or insert content from the VS Code context menu. Right-click a link, image, code block or Callout for related actions.
-- Keep nested list markers round or square at fractional zoom levels.
+- Keep nested list markers round or square at fractional zoom levels and retain list and quote alignment around display math.
+- Play local HTML videos and expand Markdown sections with paragraphs and fenced code in both previews.
+- Choose a statistic or display mode in VS Code Quick Pick, including when a sidebar or split editor is open.
+- Preview themes and choose automatic, light or dark colors for GitHub, Newsprint, Pixyll and Whitey.
+- Match selection highlights to the content colors, even when the workbench uses the opposite color scheme.
+- Keep source line numbers aligned when a theme font finishes loading and headings wrap in narrow editor groups.
+- Recenter the extension icon and remove duplicate video URLs from the Marketplace overview.
 
 ## 0.1.2
 

@@ -4,6 +4,8 @@ English | [中文](README.zh.md)
 
 ParaFlow is an extension that brings some of Typora's features and editing experience (and maybe more) to VS Code, including paragraph handling, list editing, and math editing.
 
+![ParaFlow in VS Code with the GitHub light theme, a formula, a table and linked notes](docs/features/assets/images/paraflow-en.png)
+
 ## Main features
 
 ### Paragraphs

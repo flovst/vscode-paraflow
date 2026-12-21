@@ -24,11 +24,11 @@ When focus is inside the ParaFlow document canvas, two shortcuts switch across a
 
 > Shortcuts are scoped strictly to ParaFlow content focus: pressing `Ctrl + E` or `Ctrl + /` inside the Find widget, Quick Open, the integrated terminal, or a regular VS Code text editor preserves VS Code's native bindings.
 
-**Status bar and bottom-right menus**
+**Status bar and Quick Pick**
 
-![Status bar mode and statistics popup menus](../assets/images/status-menus.png)
+![Word Count in the VS Code Quick Pick](../assets/images/status-menus.png)
 
-VS Code's right status bar shows the current line/column (in LivePreview and SourceMode), **document statistics**, and the **active view mode**. Clicking either the statistics item or mode item opens a compact menu at the bottom-right corner of the active editor pane (keyboard-navigable with arrow keys, `Home`/`End`, `Enter`, and `Escape`):
+Click **document statistics** or the **active view mode** on the VS Code status bar to open Quick Pick. Type to filter the options, use the arrow keys to move, and press `Enter` to select or `Escape` to cancel. The choice applies to the active editor, including in a split view.
 
 - **Statistics:** computed from the full Markdown source and cached per document version. In `auto` mode, documents containing Han characters display non-whitespace character counts, while alphabetic documents display word counts; the menu lists estimated reading minutes, source lines, words, and characters simultaneously. Non-empty selections display as `selection / total unit`.
 - **Display mode:** marks the active view and shortcuts for one-click switching.

@@ -27,6 +27,7 @@ type InlineTag = (typeof inlineTags)[number];
 export type HtmlTagName =
   | InlineTag
   | "details"
+  | "video"
   | "summary"
   | "p"
   | "div"
@@ -44,6 +45,9 @@ export interface HtmlSourceElement extends HtmlRange {
   readonly opening: HtmlRange;
   readonly closing: HtmlRange;
   readonly open: boolean;
+  readonly videoSrc?: string;
+  /** End of the HTML header when Markdown blocks follow the summary. */
+  readonly markdownFrom?: number;
   readonly children: readonly HtmlSourceNode[];
 }
 
@@ -220,6 +224,69 @@ function decodeElement(
   };
 }
 
+function standaloneVideo(block: SyntaxNodeLike, source: string): HtmlSourceElement | null {
+  const raw = source.slice(block.from, block.to);
+  if (!/^<video\s/i.test(raw)) return null;
+  const element = htmlLanguage.parser.parse(raw).topNode.firstChild;
+  const start = element?.firstChild, end = element?.lastChild;
+  if (start?.name !== "OpenTag" || end?.name !== "CloseTag" ||
+      !/^\s*<\/video\s*>\s*$/i.test(raw.slice(start.to))) return null;
+  let videoSrc = "";
+  for (let part = start.firstChild; part; part = part.nextSibling) {
+    if (part.type.isError) return null;
+    if (part.name !== "Attribute") continue;
+    const attribute = raw.slice(part.from, part.to);
+    if (/^controls(?:\s*=\s*(?:"(?:controls)?"|'(?:controls)?'|controls))?$/i.test(attribute)) continue;
+    const src = /^src\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'<>]+))$/i.exec(attribute);
+    if (!src || videoSrc) return null;
+    videoSrc = decodeHTMLStrict(src[1] ?? src[2] ?? src[3]).trim();
+  }
+  if (!videoSrc) return null;
+  const from = block.from, to = from + end.to;
+  return {
+    kind: "element", tag: "video", videoSrc, from, to,
+    opening: { from, to: from + start.to }, closing: { from: from + end.from, to },
+    open: false, children: [],
+  };
+}
+
+// Pair only top-level HTML tokens. A literal </details> in a code fence
+// must never close a section. Markdown between the tokens keeps its own AST.
+function markdownDetails(tree: SyntaxNodeLike, source: string, metadataEnd: number) {
+  const pending: HtmlSourceElement[] = [];
+  const blocks: HtmlSourceElement[] = [];
+  for (let node = tree.firstChild; node; node = node.nextSibling) {
+    if (node.from < metadataEnd) continue;
+    if ((node.name === "Paragraph" || node.name === "HTMLBlock") &&
+        source.slice(node.from, node.from + 6).toLowerCase() === "<video") {
+      const video = standaloneVideo(node, source);
+      if (video) blocks.push(video);
+    }
+    if (node.name !== "HTMLBlock") continue;
+    const raw = source.slice(node.from, node.to);
+    const close = /^<\/details\s*>\s*$/i.exec(raw);
+    if (close) {
+      const header = pending.pop();
+      if (header) blocks.push({ ...header, closing: { from: node.from, to: node.to }, to: node.to });
+      continue;
+    }
+    const header = /^(<details(?:\s+open(?:\s*=\s*(?:"(?:open)?"|'(?:open)?'|open))?)?\s*>)\s*(<summary>[\s\S]*<\/summary\s*>)\s*$/i.exec(raw);
+    if (!header) continue;
+    const summaryNode = htmlLanguage.parser.parse(header[2]).topNode.firstChild;
+    if (!summaryNode || summaryNode.to !== header[2].length) continue;
+    const summary = decodeElement(summaryNode, source, node.from + raw.indexOf(header[2]), null, "details");
+    if (summary?.tag !== "summary") continue;
+    const from = node.from;
+    pending.push({
+      kind: "element", tag: "details", from, to: node.to,
+      opening: { from, to: from + header[1].length },
+      closing: { from: node.to, to: node.to }, open: /\bopen\b/i.test(header[1]),
+      markdownFrom: node.to, children: [summary],
+    });
+  }
+  return blocks;
+}
+
 export function buildHtmlSource(
   tree: SyntaxNodeLike,
   source: string,
@@ -286,6 +353,8 @@ export function buildHtmlSource(
     }
   }
 
+  const mixed = markdownDetails(tree, source, metadataEnd);
+  const starts = new Set(mixed.map((block) => block.from));
   for (let block = tree.firstChild; block; block = block.nextSibling) {
     if (block.name !== "HTMLBlock" || block.from < metadataEnd) continue;
     const start = block.from;
@@ -298,6 +367,7 @@ export function buildHtmlSource(
     for (let node = html.topNode.firstChild; node; node = node.nextSibling) {
       if (node.name !== "Element") continue;
       const from = node.from + start;
+      if (starts.has(from)) continue;
       const to = node.to + start;
       const before = source.slice(source.lastIndexOf("\n", from - 1) + 1, from);
       const lineEnd = source.indexOf("\n", to);
@@ -315,5 +385,9 @@ export function buildHtmlSource(
     }
   }
 
+  if (mixed.length) {
+    blocks.push(...mixed);
+    blocks.sort((a, b) => a.from - b.from);
+  }
   return { inline, blocks };
 }

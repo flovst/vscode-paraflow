@@ -39,6 +39,25 @@ https://github.com/user-attachments/assets/bdbbe12a-9635-4876-8ab1-59ded1e95fd9
 
 图片会插入为 Markdown 图片，其他文件会插入相对链接。撤销会移除插入的 Markdown，已保存的文件仍然保留。
 
+## 本地视频与折叠块
+
+将视频标签单独放在一行，用相对笔记的路径引用工作区内的视频。实时预览和阅读视图都可播放。在实时预览中，聚焦播放器后按 `F2` 编辑源码。
+
+```html
+<video src="media/demo.mp4" controls></video>
+```
+
+点击摘要展开或收起正文。在 Markdown 正文前后各留一个空行，即可放入多个段落、链接和围栏代码块。
+
+```md
+<details>
+<summary>构建说明</summary>
+
+运行**构建**并打开输出目录。
+
+</details>
+```
+
 ## 图片与注释
 
 <video src="../assets/videos/inline/edit-image.mp4" controls=""></video>

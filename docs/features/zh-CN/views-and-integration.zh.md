@@ -24,11 +24,11 @@ https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
 
 > 快捷键严格限定在 ParaFlow 正文焦点内生效：在查找框、命令面板、集成终端或普通 VS Code 源码标签中，`Ctrl + E` 与 `Ctrl + /` 均保持 VS Code 原生行为。
 
-**右下角状态栏与统计菜单**
+**状态栏与快速选择**
 
-![状态栏模式与统计弹出菜单](../assets/images/status-menus.png)
+![VS Code 原生快速选择器中的文档统计](../assets/images/status-menus.png)
 
-VS Code 右下角原生状态栏显示当前行列（LivePreview / SourceMode）、**文档统计**与**当前视图模式**。点击统计项或模式项，会在当前编辑区右下角展开紧凑菜单（支持方向键、`Home`/`End`、`Enter` 与 `Escape`）：
+点击 VS Code 状态栏的**文档统计**或**当前视图模式**，打开原生快速选择框。输入文字筛选，按方向键移动，按 `Enter` 确认或 `Escape` 取消。分栏时操作针对当前活动的编辑器。
 
 - **统计口径**：基于完整 Markdown 源码并按文档版本缓存。`auto` 模式下含汉字文档显示非空白字符数，纯西文显示词数；菜单内同时列出预计阅读分钟数、源码行数、词数与字符数，一键切换主显示指标。选中文字时统一按 `选区量 / 全文量 单位` 显示。
 - **模式切换**：标出当前视图与对应快捷键，点击直接切换。

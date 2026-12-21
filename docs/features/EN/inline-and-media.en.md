@@ -39,6 +39,25 @@ In a trusted workspace, paste a screenshot or drop files into a saved local note
 
 Images appear as Markdown images. Other files appear as relative links. Undo removes the inserted Markdown and keeps the files.
 
+## Local video and collapsible sections
+
+Put a video tag on its own line. Use a path relative to the note and keep the video in the workspace. LivePreview and ReadingView show the player. In LivePreview, focus the player and press `F2` to edit its source.
+
+```html
+<video src="media/demo.mp4" controls></video>
+```
+
+Click a summary to expand or collapse it. Leave a blank line before and after the Markdown body to include paragraphs, links and fenced code.
+
+```md
+<details>
+<summary>Build instructions</summary>
+
+Run **Build** and open the output folder.
+
+</details>
+```
+
 ## Images and comments
 
 <video src="../assets/videos/inline/edit-image.mp4" controls=""></video>

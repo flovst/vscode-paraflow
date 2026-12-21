@@ -169,7 +169,7 @@ export async function testMath(api: any, root: vscode.Uri, waitFor: WaitFor) {
   await writeFile(uri.fsPath, source, { flag: 'wx' });
   const config = vscode.workspace.getConfiguration('paraflow', uri);
   const set = (name: string, value: unknown) => config.update(name, value, vscode.ConfigurationTarget.Workspace);
-  const settings = ['theme', 'math.numbering', 'math.references'];
+  const settings = ['theme', 'appearance.colorScheme', 'math.numbering', 'math.references'];
   const original = settings.map(name => config.inspect(name)?.workspaceValue);
   const doc = await vscode.workspace.openTextDocument(uri);
   const version = doc.version;
@@ -190,6 +190,7 @@ export async function testMath(api: any, root: vscode.Uri, waitFor: WaitFor) {
     return info.color;
   };
   try {
+    await set('appearance.colorScheme', 'light');
     await set('theme', 'github');
     await set('math.numbering', 'all');
     await set('math.references', true);

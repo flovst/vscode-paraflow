@@ -29,40 +29,70 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  await waitFor(()=>doc.getText().endsWith('SOURCE_EDIT'),'internal source uses native redo');
  await vscode.commands.executeCommand('paraflow.undo');await waitFor(()=>doc.getText()===source,'source restored');
  await vscode.commands.executeCommand('paraflow.live');
- const config = vscode.workspace.getConfiguration('paraflow', uri);
+ const config = vscode.workspace.getConfiguration('paraflow');
  await config.update('statistics.metric','words',vscode.ConfigurationTarget.Workspace);
  await waitFor(()=>api.modeStatus().uri===uri.toString() && api.modeStatus().statistics.includes(' Words'),'statistics bar reflects workspace metric before opening');
+ async function pick(id: string, expectedCount: number) {
+   const picker: vscode.QuickPick<vscode.QuickPickItem & { id: string }> = api.testStatusMenu();
+   let accepted: string | undefined;
+   picker.onDidAccept(() => { accepted = (picker.selectedItems[0] ?? picker.activeItems[0])?.id; });
+   assert.equal(picker.items.length, expectedCount);
+   assert.equal(picker.activeItems.length, 1);
+   const target = picker.items.find(item => item.id === id);
+   assert.ok(target, id);
+   const end = picker.items.indexOf(target);
+   let index = picker.items.indexOf(picker.activeItems[0]);
+   assert.ok(index >= 0);
+   while (index !== end) {
+     const step = index < end ? 1 : -1;
+     index += step;
+     await vscode.commands.executeCommand('workbench.action.quickOpenSelect' + (step > 0 ? 'Next' : 'Previous'));
+     await waitFor(() => picker.activeItems[0] === picker.items[index], 'move to ' + picker.items[index].id);
+   }
+   assert.equal(api.testStatusMenu(), picker, 'picker remains open during navigation');
+   await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+   await waitFor(() => !api.testStatusMenu(), 'native picker closed');
+   assert.equal(accepted, id, 'workbench accepted the active status item');
+   console.log('STATUS PICK', accepted);
+ }
+ await vscode.commands.executeCommand('paraflow.chooseStatistic');
+ assert.equal(api.testStatusMenu().activeItems[0].id, 'words');
+ await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+ await waitFor(() => !api.testStatusMenu(), 'cancel leaves status unchanged');
+ assert.equal(vscode.workspace.getConfiguration('paraflow').get('statistics.metric'), 'words');
  const metrics = ['characters','lines','words','characters'];
  if (process.env.PARAFLOW_MENU_STRESS) metrics.push(...Array(10).fill(['words','lines','characters']).flat());
  for (const metric of metrics) {
    await vscode.commands.executeCommand('paraflow.chooseStatistic');
-   const popup=JSON.parse(await api.testStatusMenu(uri.toString(),metric));
-   assert.equal(popup.count,5); assert.ok(popup.bottom>=0 && popup.bottom<20,'statistics popup is at editor bottom');
-   await waitFor(()=>vscode.workspace.getConfiguration('paraflow',uri).get('statistics.metric')===metric,'popup updates existing workspace statistic setting');
+   await pick(metric, 5);
+   await waitFor(()=>vscode.workspace.getConfiguration('paraflow').get('statistics.metric')===metric,'popup updates existing workspace statistic setting');
    await waitFor(()=>api.modeStatus().statistics.toLowerCase().endsWith(' '+metric),'popup updates displayed statistic');
  }
  await config.update('statistics.metric','auto',vscode.ConfigurationTarget.Workspace);
  await vscode.commands.executeCommand('paraflow.chooseMode');
- const modePopup=JSON.parse(await api.testStatusMenu(uri.toString(),'SourceMode'));
- assert.equal(modePopup.count,3);
+ await pick('SourceMode', 3);
  await waitFor(()=>api.modeStatus().mode==='SourceMode','popup uses shared mode command');
  const layout=JSON.parse(await api.testSourceLayout(uri.toString()));
  assert.equal(layout.border,'0px'); assert.ok(Math.abs(layout.gap-8)<1,'gutter stays eight pixels before source');
  assert.equal(layout.bridge,'8px');
  assert.ok(layout.gutterBackgrounds.length>0 && layout.gutterBackgrounds.every((color:string)=>color===layout.background),'all gutters and source use one active-line color');
  const themeVersion=doc.version;
+ const narrow = JSON.parse(await api.testSourceLayout(uri.toString(), 0, 262));
+ assert.equal(narrow.width, 262);
  for (const theme of ['github','night','github']) {
-   await config.update('theme',theme,vscode.ConfigurationTarget.Workspace);
+   await vscode.workspace.getConfiguration('paraflow',uri).update('theme',theme,vscode.ConfigurationTarget.Workspace);
    for (const position of [0,source.indexOf('task')]) {
      let lastGeometry: any;
      await waitFor(async()=>{
        const measured=lastGeometry=JSON.parse(await api.testSourceLayout(uri.toString(),position));
-       return measured.theme===theme && measured.gutterRects.every((rect:any)=>Math.abs(rect.top-measured.activeRect.top)<1 && Math.abs(rect.height-measured.activeRect.height)<1);
+       return measured.theme===theme && measured.gutterRects.length > 0 && measured.gutterRects.every((rect:any)=>Math.abs(rect.top-measured.activeRect.top)<1 && Math.abs(rect.height-measured.activeRect.height)<1);
      }, 'source gutter follows '+theme+' heading/body geometry').catch(error=>{console.log('SOURCE GEOMETRY FAILURE',position,JSON.stringify(lastGeometry));throw error;});
+     console.log('SOURCE WIDTH',theme,position,lastGeometry.width,lastGeometry.activeRect.height,lastGeometry.gutterRects[0]?.height);
    }
    assert.equal(doc.getText(),source); assert.equal(doc.version,themeVersion,'theme changes do not edit the document');
  }
- await config.update('theme','vscode',vscode.ConfigurationTarget.Workspace);
+ await api.testSourceLayout(uri.toString(), 0, 0);
+ await vscode.workspace.getConfiguration('paraflow',uri).update('theme','vscode',vscode.ConfigurationTarget.Workspace);
  await vscode.commands.executeCommand('paraflow.live');
  for (const [display, expected] of [['text', 'LivePreview'], ['icon', '$(edit)'], ['iconAndText', '$(edit) LivePreview']]) {
    await config.update('mode.display', display, vscode.ConfigurationTarget.Workspace);
@@ -75,6 +105,19 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  const totalWords=api.modeStatus().statistics;
  await api.testDocument(uri.toString(),{position:0,selectionEnd:1});
  await waitFor(()=>api.modeStatus().statistics==='0 / '+totalWords,'non-empty punctuation selection shows zero words');
+ await vscode.commands.executeCommand('workbench.action.toggleAuxiliaryBar');
+ try {
+   await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+   await vscode.commands.executeCommand('paraflow.chooseStatistic');
+   assert.equal(api.testStatusMenu().activeItems[0].description, '0 / ' + totalWords.split(' ')[0]);
+   await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+   await waitFor(() => !api.testStatusMenu(), 'close statistics with auxiliary bar toggled');
+   const selected = JSON.parse(await api.testDocument(uri.toString(), { settings: true })).selection;
+   assert.deepEqual(selected, { anchor: 0, head: 1 });
+ } finally {
+   await vscode.commands.executeCommand('workbench.action.toggleAuxiliaryBar');
+   await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+ }
  await api.testDocument(uri.toString(),{position:0});
  await waitFor(()=>api.modeStatus().statistics===totalWords,'clearing selection restores total');
  await config.update('statistics.enabled',false,vscode.ConfigurationTarget.Workspace);
@@ -94,10 +137,25 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  const reset=new vscode.WorkspaceEdit();reset.replace(uri,new vscode.Range(doc.positionAt(0),doc.positionAt(doc.getText().length)),source);await vscode.workspace.applyEdit(reset);await doc.save();
  await vscode.commands.executeCommand('paraflow.reading'); await waitFor(()=>api.modeStatus().mode==='ReadingView','Reading read-only');
  await assert.rejects(()=>api.testEdit(uri.toString(),'MUST NOT WRITE'),/rejected/i); assert.equal(doc.getText(),source);
- await vscode.commands.executeCommand('paraflow.source'); await waitFor(()=>api.modeStatus().mode==='SourceMode','tracked source');
- await vscode.commands.executeCommand('workbench.action.moveEditorToNextGroup');
- await waitFor(()=>api.modeStatus().mode==='SourceMode','moved source retains origin');
- await vscode.commands.executeCommand('paraflow.toggleSource');await waitFor(()=>api.modeStatus().mode==='LivePreview','moved source returns LP');
+ const moves = process.env.PARAFLOW_MENU_STRESS ? ['Next','Previous','Next','Previous','Next'] : ['Next'];
+ for (const direction of moves) {
+   await vscode.commands.executeCommand('paraflow.source');
+   await waitFor(()=>api.modeStatus().mode==='SourceMode','tracked source');
+   const originalColumn = vscode.window.tabGroups.activeTabGroup.viewColumn;
+   await vscode.commands.executeCommand('workbench.action.moveEditorTo' + direction + 'Group');
+   await waitFor(() => {
+     const active = api.modeStatus();
+     return vscode.window.tabGroups.activeTabGroup.viewColumn !== originalColumn &&
+       active.uri === uri.toString() && active.mode === 'SourceMode';
+   }, 'source is active in the destination group');
+   // Tab events precede the Webview's focus and layout in its new group.
+   await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+   const moved = JSON.parse(await api.testSourceLayout(uri.toString()));
+   assert.ok(moved.width > 0 && moved.activeRect.height > 0, 'moved source is visible');
+   await vscode.commands.executeCommand('paraflow.chooseMode');
+   await pick('LivePreview', 3);
+   await waitFor(()=>api.modeStatus().mode==='LivePreview','mode picker targets the moved panel');
+ }
  await vscode.commands.executeCommand('paraflow.sourceBeside');
  await waitFor(()=>vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputText,'beside source opened');
  assert.equal(api.modeStatus().mode,undefined,'beside source is ordinary, not a mode transition');

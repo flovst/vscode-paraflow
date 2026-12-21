@@ -13,6 +13,7 @@ await import('./test-native-menu.mjs');
 await import('./test-input-recovery.mjs');
 
 await import('./test-reading.mjs');
+await import('./test-html-blocks.mjs');
 await import('./test-document-math.mjs');
 await import('./test-code-math-performance.mjs');
 await import('./test-table-refresh.mjs');

@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import { StateEffect, StateField, type EditorState } from "@codemirror/state";
+import { Facet, StateEffect, StateField, type EditorState } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -13,6 +13,10 @@ import { inlineRevealPointerHeld } from "../interaction/inlineReveal";
 
 const isSummary = (event: Event) =>
   Boolean((event.target as Element).closest("summary"));
+const isInteractive = (event: Event) =>
+  Boolean((event.target as Element).closest("video, a, button"));
+
+export const htmlPreviewRenderer = Facet.define<(source: string) => HTMLElement | null>();
 
 const setHtmlEditorFocus = StateEffect.define<boolean>();
 const htmlEditorFocused = StateField.define<boolean>({
@@ -55,12 +59,19 @@ class HtmlBlockWidget extends WidgetType {
       return element;
     };
 
-    const root = create(this.block);
+    const mixed = this.block.markdownFrom !== undefined || this.block.tag === "video";
+    let root = mixed ? view.state.facet(htmlPreviewRenderer)[0]?.(this.source) : create(this.block);
+    if (root?.localName !== this.block.tag) {
+      root = document.createElement("pre");
+      root.textContent = this.source;
+    }
     root.classList.add("paraflow-html-block");
     if (root.tagName !== "DETAILS") root.tabIndex = 0;
     root.setAttribute("aria-keyshortcuts", "F2");
     const locale = document.documentElement?.getAttribute("lang") ?? "";
-    if (root.tagName !== "DETAILS")
+    if (root.tagName === "VIDEO") {
+      root.title = locale.toLowerCase().startsWith("zh") ? "按 F2 编辑 HTML" : "Press F2 to edit HTML";
+    } else if (root.tagName !== "DETAILS")
       root.title = locale.toLowerCase().startsWith("zh")
         ? "单击或按 F2 编辑 HTML"
         : "Click or press F2 to edit HTML";
@@ -87,7 +98,7 @@ class HtmlBlockWidget extends WidgetType {
         !event.altKey &&
         !event.ctrlKey &&
         !event.metaKey &&
-        !isSummary(event)
+        !isSummary(event) && !isInteractive(event)
           ? { x: event.clientX, y: event.clientY }
           : null;
     });
@@ -113,7 +124,7 @@ class HtmlBlockWidget extends WidgetType {
   }
 
   ignoreEvent(event: Event): boolean {
-    return event.type !== "mousedown" || isSummary(event);
+    return event.type !== "mousedown" || isSummary(event) || isInteractive(event);
   }
 }
 
@@ -121,8 +132,11 @@ function decorations(state: EditorState) {
   if (!state.facet(editorBlockDisplay).htmlBlocks) return Decoration.none;
   const focused = state.field(htmlEditorFocused);
   const blocks = htmlSourceModel(state.doc, syntaxTree(state)).blocks;
+  let covered = -1;
   return Decoration.set(
     blocks.flatMap((block) => {
+      if (block.from < covered) return [];
+      covered = block.to;
       const from = state.doc.lineAt(block.from).from;
       const to = state.doc.lineAt(block.to).to;
       return state.selection.ranges.some((range) =>

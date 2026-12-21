@@ -84,6 +84,13 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
   async function run(m: any, binding?: EditorBinding) {
     if (!binding) throw Error('Editor not mounted');
     if (m.ui) {
+      if (m.ui.sourceLayout && m.ui.sourceWidth !== undefined) {
+        const cm = editor.querySelector<HTMLElement>('.cm-editor')!;
+        const content = cm.querySelector<HTMLElement>('.cm-content')!;
+        cm.style.width = m.ui.sourceWidth ? m.ui.sourceWidth + 'px' : '';
+        // Mirror the narrow Webview's horizontal padding inside a wider test window.
+        content.style.paddingInline = m.ui.sourceWidth ? '18px' : '';
+      }
       if (typeof m.ui.position === 'number') binding.restoreViewState({ selection: { anchor: m.ui.position, head: m.ui.selectionEnd ?? m.ui.position } });
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       let result: unknown;
@@ -126,6 +133,21 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
         await flushInput();
         result = { text: source(), selection: binding.viewState().selection };
       }
+      else if (m.ui.htmlPreview) {
+        const scope = editor.querySelector<HTMLElement>('.paraflow-mode-surface:not([hidden])')!;
+        const video = scope.querySelector('video');
+        const details = scope.querySelector('details');
+        if (m.ui.htmlPreview === 'play' && video && details) {
+          video.muted = true;
+          await video.play();
+          if (!details.open) details.querySelector('summary')?.click();
+        }
+        result = { time: video?.currentTime, width: video?.videoWidth, error: video?.error?.message,
+          controls: video?.controls, opened: details?.open, code: details?.querySelector('pre')?.innerText,
+          bold: details?.querySelector('strong')?.textContent,
+          hiddenPlaying: [...editor.querySelectorAll('.paraflow-mode-surface[hidden] video')].some(el => !(el as HTMLVideoElement).paused),
+          text: source() };
+      }
       else if (m.ui.diagram) {
         const scope = editor.querySelector<HTMLElement>('.paraflow-mode-surface:not([hidden])')!;
         if (m.ui.diagram === 'click') scope.querySelector<HTMLButtonElement>('.paraflow-mermaid-live')?.click();
@@ -147,10 +169,30 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
       else if (m.ui.typing) result = await testTyping(editor, binding, settled, m.ui.typing);
       else if (m.ui.math?.tooltip) result = await measureMathTooltip(editor, binding);
       else if (m.ui.math) result = await measureMath(editor, binding, m.ui.math.focus);
+      else if (m.ui.selectionPaint) {
+        await binding.focus();
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const surface = editor.querySelector<HTMLElement>('.paraflow-mode-surface:not([hidden])')!;
+        const paragraph = surface.querySelector('article p');
+        const active = [...surface.querySelectorAll<HTMLElement>('.cm-selectionBackground')]
+          .find(node => node.offsetWidth > 0 && node.offsetHeight > 0);
+        const projected = active?.closest('.paraflow-list-selection-layer');
+        result = {
+          mode: paragraph ? 'reading' : projected ? 'projected' : 'source',
+          blend: projected && getComputedStyle(projected).mixBlendMode,
+          color: paragraph ? getComputedStyle(paragraph, '::selection').backgroundColor
+            : active ? getComputedStyle(active).backgroundColor : undefined,
+          focused: !!surface.querySelector('.cm-focused'), selection: binding.viewState().selection,
+        };
+      }
       else if (m.ui.settings) {
         const cm = editor.querySelector<HTMLElement>('.cm-editor')!;
         const content = editor.querySelector<HTMLElement>('.cm-content')!;
-        result = {theme:document.body.dataset.contentTheme, font:getComputedStyle(cm).fontSize, wrap:document.body.dataset.wrapCells,
+        const rootStyle = getComputedStyle(document.documentElement);
+        const palette = ['foreground', 'background', 'accent', 'table-border', 'code-background', 'quote-color', 'code-token-keyword']
+          .map(name => rootStyle.getPropertyValue('--paraflow-' + name).trim());
+        result = {scheme: document.documentElement.dataset.paraflowColorScheme, palette,
+          theme:document.body.dataset.contentTheme, font:getComputedStyle(cm).fontSize, wrap:document.body.dataset.wrapCells,
           active:!!content.querySelector('.cm-activeLine'), numbers:!!cm.querySelector('.cm-lineNumbers'),
           marker: document.body.dataset.marker, selection:binding.viewState().selection, length:source().length,
           memory:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};
@@ -230,6 +272,8 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
             width:table.getBoundingClientRect().width,
             cells:[...(table.querySelector('tr')?.children ?? [])].map(cell=>cell.getBoundingClientRect().width) })) };
       } else if (m.ui.sourceLayout) {
+        await document.fonts.ready;
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
         const cm = editor.querySelector<HTMLElement>('.cm-editor')!;
         const gutter = cm.querySelector<HTMLElement>('.cm-gutters')!;
         const numbers = cm.querySelector<HTMLElement>('.cm-lineNumbers')!;
@@ -243,15 +287,6 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
           gutterRects: [...cm.querySelectorAll('.cm-activeLineGutter')].map(el => ({ top: el.getBoundingClientRect().top, height: el.getBoundingClientRect().height, style: el.getAttribute('style') })),
           gutterBackgrounds: [...cm.querySelectorAll('.cm-activeLineGutter')].map(el => getComputedStyle(el).backgroundColor),
           bridge: getComputedStyle(numbers.querySelector('.cm-activeLineGutter')!, '::after').width };
-      } else {
-        const menu = editor.querySelector<HTMLElement>('.paraflow-status-menu');
-        result = { count: menu?.querySelectorAll('button').length ?? 0, labels: menu?.textContent,
-          bottom: menu ? editor.getBoundingClientRect().bottom - menu.getBoundingClientRect().bottom : null };
-        if (typeof m.ui.menuItem === 'string') {
-          const button = [...(menu?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(el => el.dataset.item === m.ui.menuItem);
-            if (!button) throw Error('Missing menu item ' + m.ui.menuItem + ' in ' + (menu?.dataset.kind ?? 'closed menu') + ', focus=' + document.hasFocus());
-            button.click();
-        }
       }
       send({ type: 'testResult', id: m.id, text: JSON.stringify(result) }); return;
     }

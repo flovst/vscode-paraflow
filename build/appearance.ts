@@ -1,27 +1,39 @@
 import { updatePreferences } from './preferences';
 import { EditorView } from '@codemirror/view';
 import { Compartment, StateEffect } from '@codemirror/state';
-const appearanceRefresh = new WeakMap<EditorView, Compartment>();
-import { DOCUMENT_THEME_CSS, documentTheme } from '../core/editor/themes/documentThemes';
+import { DOCUMENT_THEME_CSS, documentTheme, documentThemePalette } from '../core/editor/themes/documentThemes';
 
+const appearanceRefresh = new Compartment();
+const measureTheme = EditorView.theme({});
 const ids = new Set(['github', 'newsprint', 'night', 'pixyll', 'whitey']);
 const properties = ['font-family', 'font-size', 'foreground', 'background', 'accent'];
 export function configureAppearance(id: string, settings: Record<string, unknown> = {}) {
   const root = document.documentElement;
   let style = document.getElementById('paraflow-content-theme');
-  if (!style) { style = document.createElement('style'); style.id = 'paraflow-content-theme'; style.textContent = DOCUMENT_THEME_CSS; document.head.prepend(style); }
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'paraflow-content-theme';
+    style.textContent = DOCUMENT_THEME_CSS;
+    document.head.prepend(style);
+    // A delayed font can rewrap a heading without resizing the editor.
+    document.fonts?.addEventListener('loadingdone', refreshEditorLayout);
+  }
   for (const key of properties) root.style.removeProperty('--paraflow-' + key);
   delete root.dataset.paraflowTheme; delete root.dataset.paraflowColorScheme;
   document.body.dataset.contentTheme = ids.has(id) ? id : 'vscode';
   const theme = ids.has(id) ? documentTheme(id) : undefined;
   if (theme) {
+    const scheme = settings['appearance.colorScheme'];
+    const hostDark = settings['host.dark'] ?? document.body.matches('.vscode-dark, .vscode-high-contrast');
+    const dark = !!theme.dark || (scheme === 'dark' || (scheme !== 'light' && !!hostDark));
+    const palette = documentThemePalette(id, dark) ?? theme;
     root.dataset.paraflowTheme = id;
-    root.dataset.paraflowColorScheme = theme.dark ? 'dark' : 'light';
+    root.dataset.paraflowColorScheme = dark ? 'dark' : 'light';
     root.style.setProperty('--paraflow-font-family', theme.font!);
     if (id !== 'pixyll') root.style.setProperty('--paraflow-font-size', `${theme.size}px`);
-    root.style.setProperty('--paraflow-foreground', theme.colors![0]);
-    root.style.setProperty('--paraflow-background', theme.colors![1]);
-    root.style.setProperty('--paraflow-accent', theme.accent);
+    root.style.setProperty('--paraflow-foreground', palette.colors![0]);
+    root.style.setProperty('--paraflow-background', palette.colors![1]);
+    root.style.setProperty('--paraflow-accent', palette.accent);
   }
   for (const [key, variable, unit] of [
     ['fontFamily','font-family',''], ['fontSize','font-size','px'], ['fontWeight','font-weight',''],
@@ -46,18 +58,21 @@ export function configureAppearance(id: string, settings: Record<string, unknown
     if (theme) reading.dataset.paraflowTheme = id;
     else delete reading.dataset.paraflowTheme;
   }
+  refreshEditorLayout();
+}
+
+function refreshEditorLayout() {
   for (const node of document.querySelectorAll<HTMLElement>('.cm-editor')) {
     const view = EditorView.findFromDOM(node); if (!view) continue;
     // Root CSS variables can change line geometry while the flex content box
     // keeps its height. A CM theme transaction invalidates its cached line
     // measurements; requestMeasure alone does not do so in that case.
-    let compartment = appearanceRefresh.get(view);
-    const themeExtension = EditorView.theme({});
-    if (compartment) view.dispatch({ effects: compartment.reconfigure(themeExtension) });
-    else {
-      compartment = new Compartment(); appearanceRefresh.set(view, compartment);
-      view.dispatch({ effects: StateEffect.appendConfig.of(compartment.of(themeExtension)) });
-    }
+    // Toggle one reusable extension instead of allocating a CSS module per preview.
+    const current = appearanceRefresh.get(view.state);
+    const effects = current === undefined
+      ? StateEffect.appendConfig.of(appearanceRefresh.of(measureTheme))
+      : appearanceRefresh.reconfigure(current === measureTheme ? [] : measureTheme);
+    view.dispatch({ effects });
     view.requestMeasure();
   }
 }

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { modes, toggleMode, type ParaFlowMode, type ViewPosition } from '../shared/modes';
 import { StatisticsCache, StatisticsRefresh } from '../shared/statistics';
-import type { StatusMenu, StatusMenuAction } from '../shared/status-menu';
+import { showStatusPicker, type StatusChoice } from './status-picker';
 import { documentSource } from './document-source';
 interface PanelState { document: vscode.TextDocument; mode: ParaFlowMode; contentFocus: boolean; mounted: boolean; view?: ViewPosition; selectedText?: string }
 const zh = () => vscode.env.language.toLowerCase().startsWith('zh');
@@ -13,8 +13,8 @@ function amount(total: number, selected?: number) {
 
 export class ModeStatus {
   readonly panels = new Map<vscode.WebviewPanel, PanelState>();
-  private menuSerial = 0;
-  private pendingMenus = new Map<vscode.WebviewPanel, StatusMenu>();
+  private menu?: { panel: vscode.WebviewPanel; picker: vscode.QuickPick<StatusChoice> };
+  get activePicker() { return this.menu?.picker; }
   private cache = new StatisticsCache();
   private counts = new StatisticsRefresh<vscode.WebviewPanel>(() => this.refreshCounts());
   private modeBar = vscode.window.createStatusBarItem('paraflow.mode', vscode.StatusBarAlignment.Right, -100);
@@ -27,7 +27,7 @@ export class ModeStatus {
   constructor(private context: vscode.ExtensionContext, private changed: () => void) {
     this.modeBar.name = 'ParaFlow Mode'; this.modeBar.command = 'paraflow.chooseMode';
     this.countBar.name = label('ParaFlow 文档统计', 'ParaFlow Document Statistics'); this.countBar.command = 'paraflow.chooseStatistic';
-    context.subscriptions.push(this.modeBar, this.countBar, this.updates, { dispose: () => this.counts.cancel() },
+    context.subscriptions.push(this.modeBar, this.countBar, this.updates, { dispose: () => { this.counts.cancel(); this.menu?.picker.dispose(); } },
       vscode.window.tabGroups.onDidChangeTabs(() => this.refresh()),
       vscode.window.tabGroups.onDidChangeTabGroups(() => this.refresh()),
       vscode.window.onDidChangeActiveTextEditor(() => this.refresh()),
@@ -38,7 +38,7 @@ export class ModeStatus {
       vscode.workspace.onDidChangeTextDocument(e => {
         if (!e.contentChanges.length) return;
         const active = this.active();
-        if (active?.document === e.document && vscode.workspace.getConfiguration('paraflow', e.document).get('statistics.enabled', true))
+        if (active?.document === e.document && vscode.workspace.getConfiguration('paraflow').get('statistics.enabled', true))
           this.counts.defer(active.panel);
       }),
       vscode.workspace.onDidCloseTextDocument(d => this.cache.delete(d.uri.toString())));
@@ -46,36 +46,36 @@ export class ModeStatus {
     this.command('paraflow.toggleSource', () => { const a = this.active(); return a && this.switch(toggleMode(a.mode, 'source')); });
     this.command('paraflow.toggleReading', () => { const a = this.active(); return a && this.switch(toggleMode(a.mode, 'reading')); });
     this.command('paraflow.chooseMode', () => this.openMenu('mode'));
-    this.command('paraflow.chooseTheme', async () => {
-      const active = this.active(); if (!active) return;
-      const config = vscode.workspace.getConfiguration('paraflow', active.document);
-      const current = config.get('theme', 'vscode');
-      const names = ['VS Code', 'GitHub', 'Newsprint', 'Night', 'Pixyll', 'Whitey'];
-      const picked = await vscode.window.showQuickPick(['vscode', 'github', 'newsprint', 'night', 'pixyll', 'whitey'].map((value, i) => ({ value, label: names[i], description: current === value ? label('当前主题', 'Current theme') : '' })), { title: label('ParaFlow 正文主题', 'ParaFlow Content Theme') });
-      if (picked) {
-        const scope = config.inspect('theme');
-        const target = scope?.workspaceFolderValue !== undefined && vscode.workspace.workspaceFile
-          ? vscode.ConfigurationTarget.WorkspaceFolder : scope?.workspaceValue !== undefined
-          ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-        await config.update('theme', picked.value, target);
-      }
-    });
     this.command('paraflow.chooseStatistic', () => this.openMenu('statistics'));
   }
 
-  private async openMenu(kind: StatusMenu['kind']) {
+  private async openMenu(kind: 'mode' | 'statistics') {
     const active = this.active(); if (!active) return;
     const panel = active.panel;
     await this.until(panel, () => !!this.panels.get(panel)?.mounted);
     if (this.active()?.panel !== panel) return;
-    const menu: StatusMenu = { type: 'statusMenu', kind, id: String(++this.menuSerial),
-      title: kind === 'mode' ? label('显示模式', 'Display Mode') : label('文档统计', 'Word Count'),
-      items: kind === 'mode' ? modes.map(mode => ({ id: mode, label: mode, checked: mode === active.mode,
-        detail: mode === toggleMode(active.mode, 'source') ? 'Ctrl+/' : mode === toggleMode(active.mode, 'reading') ? 'Ctrl+E' : label('当前', 'Current') })) : this.statisticItems(this.panels.get(panel)!) };
-    this.pendingMenus.set(panel, menu);
-    // This panel is already active. Revealing it again can blur the Webview
-    // after the menu has focused its checked item, dismissing it immediately.
-    if (!await panel.webview.postMessage(menu)) this.pendingMenus.delete(panel);
+    this.menu?.picker.hide();
+    const picker = vscode.window.createQuickPick<StatusChoice>();
+    this.menu = { panel, picker };
+    const title = kind === 'mode' ? label('显示模式', 'Display Mode') : label('文档统计', 'Word Count');
+    const items = kind === 'mode' ? modes.map(mode => ({
+      id: mode, label: mode, checked: mode === active.mode,
+      description: mode === toggleMode(active.mode, 'source') ? 'Ctrl+/' :
+        mode === toggleMode(active.mode, 'reading') ? 'Ctrl+E' : label('当前', 'Current'),
+    })) : this.statisticItems(this.panels.get(panel)!);
+    showStatusPicker(picker, title, items, id => {
+      void this.enqueue(() => {
+        if (this.active()?.panel !== panel) return;
+        if (kind === 'mode') return this.switch(id as ParaFlowMode);
+        const config = vscode.workspace.getConfiguration('paraflow');
+        // The statistics setting is window-scoped, even in single-folder workspaces.
+        const target = config.inspect('statistics.metric')?.workspaceValue !== undefined
+          ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+        return config.update('statistics.metric', id, target);
+      });
+    }, () => {
+      if (this.menu?.picker === picker) this.menu = undefined;
+    });
   }
   private statisticsFor(state: PanelState) {
     const { document, view, mode, selectedText } = state;
@@ -85,42 +85,26 @@ export class ModeStatus {
       : range && entry.source.slice(Math.min(range.anchor, range.head), Math.max(range.anchor, range.head));
     return { stats: entry.value, selected: this.cache.selection(entry, text) };
   }
-  private statisticItems(state: PanelState): StatusMenu['items'] {
+  private statisticItems(state: PanelState): StatusChoice[] {
     this.counts.flush();
-    const metric = vscode.workspace.getConfiguration('paraflow', state.document).get<string>('statistics.metric', 'auto');
+    const metric = vscode.workspace.getConfiguration('paraflow').get<string>('statistics.metric', 'auto');
     const { stats, selected } = this.statisticsFor(state);
     return [
-      { id: 'minutes', label: label('分钟', 'Minutes'), detail: amount(stats.minutes, selected?.minutes), checked: metric === 'minutes' },
-      { id: 'lines', label: label('行', 'Lines'), detail: amount(stats.lines, selected?.lines), checked: metric === 'lines' },
-      { id: 'words', label: label('词', 'Words'), detail: amount(stats.words, selected?.words), checked: metric === 'words' },
-      { id: 'characters', label: label('字符', 'Characters'), detail: amount(stats.characters, selected?.characters), checked: metric === 'characters' },
-      { id: 'auto', label: label('自动', 'Auto'), detail: stats.han ? label('字符', 'Characters') : label('词', 'Words'), checked: metric === 'auto' },
+      { id: 'minutes', label: label('分钟', 'Minutes'), description: amount(stats.minutes, selected?.minutes), checked: metric === 'minutes' },
+      { id: 'lines', label: label('行', 'Lines'), description: amount(stats.lines, selected?.lines), checked: metric === 'lines' },
+      { id: 'words', label: label('词', 'Words'), description: amount(stats.words, selected?.words), checked: metric === 'words' },
+      { id: 'characters', label: label('字符', 'Characters'), description: amount(stats.characters, selected?.characters), checked: metric === 'characters' },
+      { id: 'auto', label: label('自动', 'Auto'), description: stats.han ? label('字符', 'Characters') : label('词', 'Words'), checked: metric === 'auto' },
     ];
   }
-  async acceptMenu(panel: vscode.WebviewPanel, message: StatusMenuAction) {
-    const menu = this.pendingMenus.get(panel);
-    if (!menu || message.id !== menu.id) return;
-    this.pendingMenus.delete(panel);
-    if (!message.item || this.active()?.panel !== panel || !menu.items.some(item => item.id === message.item)) return;
-    if (menu.kind === 'mode') {
-      await vscode.commands.executeCommand('paraflow.' + ({ LivePreview: 'live', ReadingView: 'reading', SourceMode: 'source' }[message.item as ParaFlowMode]));
-    } else {
-      const state = this.panels.get(panel); if (!state) return;
-      const config = vscode.workspace.getConfiguration('paraflow', state.document);
-      const scope = config.inspect('statistics.metric');
-      // This is a window-scoped setting. In a single-folder workspace inspect
-      // can report the same value as both workspace and folder; folder writes
-      // are rejected for this scope.
-      const target = scope?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-      await config.update('statistics.metric', message.item, target);
-    }
+  private enqueue(run: () => unknown) {
+    this.operation = this.operation.then(run).catch(error => {
+      void vscode.window.showErrorMessage('ParaFlow: ' + String(error));
+    });
+    return this.operation;
   }
   private command(id: string, run: () => unknown) {
-    this.context.subscriptions.push(vscode.commands.registerCommand(id, () => {
-      const operation = this.operation.then(run);
-      this.operation = operation.catch(e => { void vscode.window.showErrorMessage(`ParaFlow: ${String(e)}`); });
-      return this.operation;
-    }));
+    this.context.subscriptions.push(vscode.commands.registerCommand(id, () => this.enqueue(run)));
   }
   rejectSwitch(panel: vscode.WebviewPanel, id: number, error: string) {
     const pending = this.transition;
@@ -175,10 +159,11 @@ export class ModeStatus {
     if (state) Object.assign(state, value);
     this.refresh();
   }
-  remove(panel: vscode.WebviewPanel) { this.pendingMenus.delete(panel); this.panels.delete(panel); this.refresh(); }
+  remove(panel: vscode.WebviewPanel) { this.panels.delete(panel); this.refresh(); }
   refresh() {
     this.updates.fire();
     const active = this.active(); const state = active?.panel && this.panels.get(active.panel);
+    if (this.menu && active?.panel !== this.menu.panel) this.menu.picker.hide();
     const context = `${!!active}|${active?.mode === 'SourceMode'}|${!!state && state.contentFocus}`;
     if (context !== this.lastContext) {
       this.lastContext = context;
@@ -188,7 +173,7 @@ export class ModeStatus {
     }
     this.changed();
     if (!active) { this.counts.cancel(); this.modeBar.hide(); this.countBar.hide(); return; }
-    const config = vscode.workspace.getConfiguration('paraflow', active.document);
+    const config = vscode.workspace.getConfiguration('paraflow');
     const icon = { LivePreview: 'edit', ReadingView: 'book', SourceMode: 'code' }[active.mode];
     const display = config.get<string>('mode.display', 'iconAndText');
     this.modeBar.text = display === 'icon' ? `$(${icon})` : display === 'text' ? active.mode : `$(${icon}) ${active.mode}`;
@@ -197,7 +182,7 @@ export class ModeStatus {
     if (config.get<boolean>('mode.enabled', true)) this.modeBar.show(); else this.modeBar.hide();
     this.refreshCounts(active, config);
   }
-  private refreshCounts(active = this.active(), config = active && vscode.workspace.getConfiguration('paraflow', active.document)) {
+  private refreshCounts(active = this.active(), config = active && vscode.workspace.getConfiguration('paraflow')) {
     if (!active || active.document.isClosed || !config?.get<boolean>('statistics.enabled', true)) {
       this.counts.cancel();
       this.countBar.hide();
@@ -221,7 +206,7 @@ export class ModeStatus {
   }
   inspect() {
     const active = this.active();
-    const config = active && vscode.workspace.getConfiguration('paraflow', active.document);
+    const config = active && vscode.workspace.getConfiguration('paraflow');
     return { mode: active?.mode, uri: active?.document.uri.toString(), statistics: this.countBar.text, modeText: this.modeBar.text,
       statisticsEnabled: !!config?.get('statistics.enabled', true), modeEnabled: !!config?.get('mode.enabled', true) };
   }
