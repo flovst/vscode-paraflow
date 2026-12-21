@@ -14,6 +14,7 @@ import { planListBackspace } from "./backspace";
 import { mapListSelection, planListDelete, planListReplace } from "./bodyEdit";
 import { listContext, listBodyRowAt, type ListContext } from "./context";
 import type { ListEditPlan } from "./editPlan";
+import { exitDeletion, registerListExit } from "./exitSpacing";
 import { planListCheckbox, planListEnter } from "./enter";
 import { planListIndent } from "./indent";
 import {
@@ -34,6 +35,7 @@ import {
   consumeCreatedListBody,
   createStructuredListStateExtension,
   listCreatedBodies,
+  listHistoryStep,
   registerCreatedListBodies,
 } from "./state";
 
@@ -71,8 +73,12 @@ function dispatchPlan(
     consumedBodies.add(options.consumed);
   for (const index of consumedBodies)
     effects.push(consumeCreatedListBody.of(records.indexOf(valid[index])));
-  if (plan.createdBodies.length)
+  if (plan.createdBodies.length) {
     effects.push(registerCreatedListBodies.of(plan.createdBodies));
+    const exit = plan.createdBodies.find((body) => body.markerExit && body.bodyFrom === selection.main.head);
+    if (exit)
+      effects.push(registerListExit.of(exit.lineFrom));
+  }
   if (plan.outerQuoteBody !== null)
     effects.push(registerCreatedQuoteBodies.of([plan.outerQuoteBody]));
   if (options.preserveHistorySelection)
@@ -86,6 +92,8 @@ function dispatchPlan(
     effects,
     annotations: [
       Transaction.userEvent.of(userEvent),
+      ...(options.preserveHistorySelection && view.state.selection.main.empty
+        ? [listHistoryStep.of(true)] : []),
       ...(userEvent === "input.type" ? [] : [isolateHistory.of("full")]),
     ],
     scrollIntoView: true,
@@ -140,6 +148,22 @@ export function runListBackspace(view: EditorView): boolean {
   if (!context) return false;
   if (firstEmptyItem(context, view.state.selection.main.head))
     return runListIndent(view, "shift-tab");
+  const row = listBodyRowAt(context, view.state.selection.main.head);
+  if (row?.kind === "additional" && row.body.from === view.state.selection.main.head &&
+      row.body.from === row.body.to) {
+    const change = exitDeletion(view.state, row.line.from);
+    if (change) {
+      const previous = context.rows.findLast((entry) => entry.line.to <= change.from);
+      const head = previous?.body.to ?? change.from;
+      dispatchPlan(view, {
+        changes: [change],
+        selection: { anchor: head, head },
+        createdBodies: [],
+        outerQuoteBody: null,
+      }, "delete.backward", { preserveHistorySelection: true });
+      return true;
+    }
+  }
   const plan = planListBackspace(
     context.model,
     view.state.selection.main.head,

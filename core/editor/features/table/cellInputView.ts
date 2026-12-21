@@ -389,6 +389,7 @@ export function createTableCellInputView(
       range.to,
       text,
     );
+    const previous = projection;
     const accepted =
       plan !== null &&
       dispatchTableChanges(
@@ -413,7 +414,8 @@ export function createTableCellInputView(
       if (table === -1) throw new Error("TABLE_CELL_INPUT_OWNER_LOST");
       target = { model, table };
     }
-    draw();
+    // A committed edit normally refreshed this cell during view.dispatch.
+    if (projection === previous) draw();
     return accepted;
   };
   const selectedRange = (event?: InputEvent) => {
@@ -879,10 +881,24 @@ export function createTableCellInputView(
         column === nextColumn
       )
         return;
+      const wasComposing = composition !== null;
       composition = null;
       target = next;
       row = nextRow;
       column = nextColumn;
+      const line = target.model.tables[target.table].rows[row];
+      const body = line.cells[column].body;
+      if (
+        !wasComposing &&
+        !ownedFocus() &&
+        projection.dom.parentNode === dom &&
+        projection.rebase(
+          view.state,
+          body?.from ?? line.syntax.to,
+          body?.to ?? line.syntax.to,
+        )
+      )
+        return;
       draw();
     },
     destroy() {

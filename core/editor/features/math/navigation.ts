@@ -8,6 +8,7 @@ import {
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { createContainerSource } from "../../containerSource";
+import { firstMathEndingAtOrAfter } from "../../../markdown/mathSource";
 import { setHistorySelection } from "../../interaction/historySelection";
 import type { MarkdownNode } from "../../markdownContext";
 import { headingState, normalizeHeadingCaret } from "../heading/projection";
@@ -23,7 +24,7 @@ import { mathInputComposing } from ".";
 import { mathContext } from "./context";
 import { finishMathPlan } from "./editPlan";
 import { mathSourceCaretAt } from "./sourceCaret";
-import { mathVirtualBodyAt, registerMathVirtualBody } from "./state";
+import { emptyMathBlockAt, mathVirtualBodyAt, registerMathVirtualBody } from "./state";
 import { dispatchMathPlan } from "./transaction";
 
 export type MathNavigation = "home" | "end" | "left" | "right" | "up" | "down";
@@ -126,16 +127,10 @@ function entries(state: EditorState): readonly Entry[] {
       return;
     }
     if (/^(QuoteMark|ListMark|TaskMarker)$/.test(node.name)) return;
-    const index = model.expressions.findIndex(
-      (value) =>
-        value.display &&
-        value.editable &&
-        value.syntax.from === node.from &&
-        value.syntax.to === node.to,
-    );
-    if (index >= 0) {
-      const value = model.expressions[index],
-        first = value.rows[0];
+    const index = node.name === "MathBlock" ? firstMathEndingAtOrAfter(model, node.to) : -1;
+    const value = model.expressions[index];
+    if (value?.display && value.editable && value.syntax.from === node.from && value.syntax.to === node.to) {
+      const first = value.rows[0];
       const from =
         first?.partialTab?.from ??
         first?.body.from ??
@@ -217,7 +212,11 @@ function entries(state: EditorState): readonly Entry[] {
 function normalized(state: EditorState, position: number): number {
   const model = mathContext(state);
   if (!model) return position;
-  for (const value of model.expressions) {
+  // Include container prefixes and trailing spaces on the fence line.
+  const line = state.doc.lineAt(position);
+  for (let i = firstMathEndingAtOrAfter(model, line.from); i < model.expressions.length; i++) {
+    const value = model.expressions[i];
+    if (value.syntax.from > line.to) break;
     if (!value.display || !value.editable) continue;
     const first = value.rows[0],
       last = value.rows.at(-1);
@@ -235,7 +234,7 @@ function normalized(state: EditorState, position: number): number {
     );
     if (row) return Math.max(position, row.partialTab?.from ?? row.body.from);
   }
-  if (!/^[\s>]*$/.test(state.doc.lineAt(position).text)) return position;
+  if (!/^[\s>]*$/.test(line.text)) return position;
   if (
     paragraphRuns(state).some((run) => run.editableAnchors.includes(position))
   )
@@ -560,13 +559,7 @@ export function runMathNavigation(
         moved.assoc,
       )
     : moved;
-  const virtual = model.expressions.find(
-    (value) =>
-      value.editable &&
-      value.display &&
-      !value.rows.length &&
-      state.doc.lineAt(value.opening.from).to === moved.head,
-  );
+  const virtual = emptyMathBlockAt(state, moved.head);
   view.dispatch({
     selection: EditorSelection.create([next]),
     effects: virtual ? [registerMathVirtualBody.of(moved.head)] : [],

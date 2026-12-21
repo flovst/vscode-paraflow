@@ -1,5 +1,6 @@
 import { createDocumentTailExtension, enterDocumentTail, restoreDocumentTailFocus } from "./features/paragraph/virtualTail";
 import { documentTail } from "./features/paragraph/documentTail";
+import { documentText } from "../markdown/documentText";
 import {
   defaultKeymap,
   history,
@@ -38,9 +39,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 
-import type { EditorSession } from "./session";
-import type { SourceChange } from "./sourceBuffer";
-import type { MarkdownEdit, MarkdownSelection } from "./markdownCommands";
+import type { EditorSession, SourceChange } from "./session";
 import {
   wikiSourcePointerHit,
   type LivePreviewDependencies,
@@ -59,7 +58,6 @@ import {
   buildSourceLinkIndex,
   sourceLinkAt,
   type SourceLink,
-  type SourceLinkIndex,
 } from "./links/sourceModel";
 import {
   createPreviewLinkNavigation,
@@ -140,6 +138,8 @@ import {
 import { editorFeatures } from "./features";
 import {
   createParagraphStateExtension,
+  paragraphCreatedBodies,
+  restoreEmptyBodies,
   restoreParagraphSelection,
 } from "./features/paragraph";
 import {
@@ -166,7 +166,7 @@ import {
   restoreHtmlTableFocus,
 } from "./features/table/htmlPresentation";
 import { focusTableExit } from "./features/table/exitView";
-import { clearCreatedListBodies } from "./features/structuredList/state";
+import { clearCreatedListBodies, listHistoryEffects, listHistoryStep } from "./features/structuredList/state";
 import { clearListFolds } from "./features/structuredList/folding";
 import { restoreListSelection } from "./features/structuredList/context";
 import { restoreQuoteSelection } from "./features/quote/restoreSelection";
@@ -175,7 +175,7 @@ import {
   createCalloutFoldingCommonExtension,
 } from "./features/callout/folding";
 import { createQuoteCommonExtension } from "./features/quote";
-import { clearQuoteBodies } from "./features/quote/state";
+import { clearQuoteBodies, quoteCreatedBodies, restoreCreatedQuoteBodies } from "./features/quote/state";
 import { clearQuoteDraft } from "./features/quote/draft";
 import { createHeadingStateExtension } from "./features/heading";
 import { createCompositionEnterExtension } from "./interaction/compositionEnter";
@@ -238,9 +238,13 @@ export interface SourceEditorBinding {
 export interface CodeMirrorViewBinding extends SourceEditorBinding {
   outline?: EditorOutlineSource;
   focus(isCurrent?: () => boolean): Promise<void>;
+  navigateFragment(fragment: string): void;
   prepareToLeave(): void | Promise<void>;
   whenInputSettled(): void | Promise<void>;
-  restoreEditingSelection(selection: { anchor: number; head: number }): void;
+  restoreEditingSelection(
+    selection: { anchor: number; head: number },
+    history?: { before: string },
+  ): void;
   canEditInlineMarkdown(): boolean;
   contextState?(
     point?: { x: number; y: number },
@@ -259,14 +263,14 @@ export interface CodeMirrorViewBinding extends SourceEditorBinding {
     scrollAnchor?: { position: number; offset: number };
   }): void;
   runCommand(command: EditorShortcutCommand): boolean;
-  toggleFind?(): boolean;
+  toggleFind(): boolean;
   requestMeasure(): void;
   readingCodeSource(): ReadingCodeSource;
   setMode(mode: "source" | "live"): void;
-  selection(): MarkdownSelection;
+  selection(): { from: number; to: number; text: string };
   moveCaretToPoint?(point: { x: number; y: number }): boolean;
   revision(): number;
-  applyEdit(edit: MarkdownEdit, expectedRevision: number): boolean;
+  applyEdit(edit: SourceChange, expectedRevision: number): boolean;
   insertTable(): boolean;
   htmlTableTarget(tableFrom: number): HtmlTableTarget | null;
   htmlTableAction(
@@ -382,7 +386,7 @@ function ignoresOwnedTableDOMSelection(
   );
 }
 
-function createLiveLinkExtension(links: EditorLinkRuntime) {
+function createLiveLinkExtension(links: EditorLinkRuntime, invalidate: () => void) {
   return ViewPlugin.define((view) => {
     const document = view.dom.ownerDocument!;
     const window = document.defaultView!;
@@ -466,16 +470,18 @@ function createLiveLinkExtension(links: EditorLinkRuntime) {
       },
       open: (hit) => links.openSource(hit.link),
     });
-    let index = links.index(view.state);
     return {
       update(update) {
-        const next = links.index(update.state);
+        // Cancel stale gestures immediately. Compute destinations only when a
+        // link is used or the viewport needs to resolve a reference.
         if (
-          next !== index ||
+          update.docChanged ||
+          syntaxTree(update.startState) !== syntaxTree(update.state) ||
           update.transactions.some((transaction) => transaction.reconfigured)
-        )
+        ) {
           gesture.cancel();
-        index = next;
+          invalidate();
+        }
       },
       destroy: () => gesture.destroy(),
     };
@@ -562,9 +568,10 @@ export function bindSourceEditor(
       } else {
         editor.replaceText(latest.editorText);
       }
+      // Composition can defer a replacement. Only advance after it took effect.
+      if (latest.editorText !== editor.getText()) return;
     }
-    if (latest.editorText === editor.getText())
-      synchronizedRevision = latest.revision;
+    synchronizedRevision = latest.revision;
   });
   let destroyed = false;
   return {
@@ -612,6 +619,21 @@ export function mountCodeMirrorView(
     parent.style.color = "var(--paraflow-foreground, CanvasText)";
   }
   let commandRevision = 0;
+  // Exiting an item can create a body in its parent quote or at document level.
+  // Restore it in the same transaction, before Live normalizes the caret.
+  function listHistoryLayout(state: EditorState) {
+    return {
+      doc: state.doc,
+      selection: state.selection,
+      effects: [
+        ...listHistoryEffects(state),
+        restoreCreatedQuoteBodies.of(quoteCreatedBodies(state)),
+        restoreEmptyBodies.of(paragraphCreatedBodies(state)),
+      ],
+    };
+  }
+  type ListLayout = ReturnType<typeof listHistoryLayout>;
+  let lastListStep: { before: ListLayout; after: ListLayout } | undefined;
   let currentMode = mode;
   let destroyed = false;
   // The update listener is installed before the scroll DOM exists.
@@ -631,7 +653,6 @@ export function mountCodeMirrorView(
     | undefined;
   let requestScrollRestore: (() => void) | undefined;
   let linkToken: object = {};
-  let linkIndex: SourceLinkIndex | undefined;
   const linkStatus = dependencies.links
     ? frameDocument.createElement("div")
     : undefined;
@@ -658,12 +679,7 @@ export function mountCodeMirrorView(
       return linkToken;
     },
     index(state) {
-      const tree = syntaxTree(state);
-      if (linkIndex?.doc !== state.doc || linkIndex.tree !== tree) {
-        if (linkIndex) invalidateLinks();
-        linkIndex = buildSourceLinkIndex(state.doc, tree);
-      }
-      return linkIndex;
+      return buildSourceLinkIndex(state.doc, syntaxTree(state));
     },
     isActive: () =>
       !destroyed &&
@@ -683,6 +699,27 @@ export function mountCodeMirrorView(
       if (links!.isActive()) navigator!.open(target);
     },
   };
+  function goToFragment(fragment: string) {
+    const { state } = view;
+    const tree =
+      ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state);
+    const position = findMarkdownFragment(state.doc, tree, fragment);
+    if (position === undefined) {
+      showLinkStatus({ kind: "fragment-missing", fragment });
+      return;
+    }
+    const navigate = () => {
+      cancelScrollRestore();
+      view.dispatch({
+        selection: { anchor: position },
+        effects: EditorView.scrollIntoView(position, { y: "center" }),
+      });
+      view.focus();
+    };
+    if (dependencies.links?.recordFragment)
+      dependencies.links.recordFragment(navigate);
+    else navigate();
+  }
   const navigator =
     dependencies.links &&
     createPreviewLinkNavigation({
@@ -700,26 +737,7 @@ export function mountCodeMirrorView(
           () => isCurrent() && links!.isActive(),
         ),
       navigateFragment(fragment, isCurrent) {
-        if (!isCurrent() || !links!.isActive()) return;
-        const { state } = view;
-        const tree =
-          ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state);
-        const position = findMarkdownFragment(state.doc, tree, fragment);
-        if (position === undefined) {
-          showLinkStatus({ kind: "fragment-missing", fragment });
-          return;
-        }
-        const navigate = () => {
-          cancelScrollRestore();
-          view.dispatch({
-            selection: { anchor: position },
-            effects: EditorView.scrollIntoView(position, { y: "center" }),
-          });
-          view.focus();
-        };
-        if (dependencies.links!.recordFragment)
-          dependencies.links!.recordFragment(navigate);
-        else navigate();
+        if (isCurrent() && links!.isActive()) goToFragment(fragment);
       },
       clearStatus: clearLinkStatus,
       showStatus: showLinkStatus,
@@ -827,7 +845,7 @@ export function mountCodeMirrorView(
       blockSettings,
     ),
     mode === "live" ? [tableEditing, createDocumentTailExtension()] : [],
-    mode === "live" && links ? createLiveLinkExtension(links) : [],
+    mode === "live" && links ? createLiveLinkExtension(links, invalidateLinks) : [],
     mode === "live"
       ? createHtmlTablePresentationExtension({
           onError,
@@ -1115,6 +1133,10 @@ export function mountCodeMirrorView(
         ) {
           return;
         }
+        for (const tr of update.transactions) {
+          if (tr.annotation(listHistoryStep))
+            lastListStep = { before: listHistoryLayout(tr.startState), after: listHistoryLayout(tr.state) };
+        }
         const changes = sourceChangesFromUpdate(update);
         for (const listener of changeListeners) listener(changes);
       }),
@@ -1157,6 +1179,7 @@ export function mountCodeMirrorView(
     if (
       !previewChanged &&
       next.mathSourcePalette === blockSettings.mathSourcePalette &&
+      next.math === blockSettings.math &&
       next.calloutStyle === blockSettings.calloutStyle &&
       next.detailsHoverBackground === blockSettings.detailsHoverBackground &&
       next.subscript === blockSettings.subscript &&
@@ -1376,7 +1399,7 @@ export function mountCodeMirrorView(
   let releaseLiveStyle =
     mode === "live" ? retainLiveKatexStyle(frameDocument) : undefined;
   const port: SourceEditorPort = {
-    getText: () => view.state.doc.sliceString(0, view.state.doc.length, "\n"),
+    getText: () => documentText(view.state.doc),
     replaceText(text, sourceChanges) {
       if (codeComposition.pending(view)) {
         onError(new Error("CODE_COMPOSITION_PENDING"));
@@ -1396,7 +1419,7 @@ export function mountCodeMirrorView(
             ],
         changes: (
           sourceChanges ??
-          remoteReplacementChanges(view.state.doc.toString(), text)
+          remoteReplacementChanges(documentText(view.state.doc), text)
         ).map((change) => ({
           from: change.from,
           to: change.to,
@@ -1448,6 +1471,7 @@ export function mountCodeMirrorView(
   const binding = bindSourceEditor(session, port, onError);
   return {
     outline: editorOutline.outline,
+    navigateFragment: goToFragment,
     async focus(isCurrent) {
       if (!destroyed) await inputHandoff.focus(isCurrent);
     },
@@ -1508,9 +1532,26 @@ export function mountCodeMirrorView(
         ...(scrollAnchor ? { scrollAnchor } : {}),
       };
     },
-    restoreEditingSelection(selection) {
+    restoreEditingSelection(selection, history) {
       const from = Math.min(selection.anchor, selection.head),
         to = Math.max(selection.anchor, selection.head);
+      // The same serialized whitespace can represent different authored gaps.
+      // Only reuse layout when both sides match this exact native history step.
+      if (history && lastListStep && from === to) {
+        const { before, after } = lastListStep;
+        const layout = view.state.doc.eq(after.doc) && history.before === documentText(before.doc)
+          ? after
+          : view.state.doc.eq(before.doc) && history.before === documentText(after.doc)
+            ? before : undefined;
+        if (layout) {
+          view.dispatch({
+            effects: layout.effects,
+            selection: currentMode === "live" ? layout.selection : selection,
+            annotations: Transaction.addToHistory.of(false),
+          });
+          return;
+        }
+      }
       if (currentMode === "live") {
         // A Source caret after its sole final LF belongs to the virtual LP row.
         if (from === to && to === view.state.doc.length && documentTail(view.state)?.count === 1 && enterDocumentTail(view)) return;
@@ -1534,7 +1575,12 @@ export function mountCodeMirrorView(
           }
         }
       }
-      if (view.state.selection.ranges.length === 1 && view.state.selection.main.anchor === selection.anchor && view.state.selection.main.head === selection.head) return;
+      // A history snapshot can turn the same offset into a hidden heading prefix
+      // or paragraph gap. Run the Live Preview filters after the document change.
+      const recheckCaret = history && currentMode === "live" && from === to;
+      const current = view.state.selection;
+      if (!recheckCaret && current.ranges.length === 1 &&
+          current.main.anchor === selection.anchor && current.main.head === selection.head) return;
       view.dispatch({ selection, annotations: Transaction.addToHistory.of(false) });
     },
     restoreViewState(location) {

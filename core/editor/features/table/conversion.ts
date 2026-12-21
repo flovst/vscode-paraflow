@@ -2,6 +2,7 @@ import type { Parser, SyntaxNode, Tree } from "@lezer/common";
 import { createContainerSource } from "../../containerSource";
 import { Text } from "@codemirror/state";
 import { shorthandRangeAt } from "../../../markdown/shorthand";
+import { documentText } from "../../../markdown/documentText";
 import type { ResourceContext } from "../../../preview/resourceResolver";
 import { readMarkdownDefinitionFacts } from "../../../preview/markdownRenderer";
 import { admitHtmlTableContent, type HtmlTableContent } from "./htmlContent";
@@ -107,7 +108,7 @@ function markdownSemantics(
 ): SemanticTable {
   const owner = model.tables[table];
   if (!owner.editable) rejectConversion("This Markdown table is not editable.");
-  const source = model.source.toString(),
+  const source = documentText(model.source),
     references = readMarkdownDefinitionFacts(source);
   const rows = owner.rows.map((row) =>
     row.cells.map((cell) => {
@@ -266,7 +267,7 @@ export function planHtmlTableToMarkdown(
 ): TableConversionPlan {
   return planned(() => {
     const table = content.grid.table,
-      source = table.source.toString(),
+      source = documentText(table.source),
       range = table.syntax;
     if (
       !findHtmlTableOwners(table.source, parser.parse(source)).some(

@@ -326,16 +326,12 @@ export function planListBackspace(
   ) {
     const changeSet = ChangeSet.of(changes, source.length);
     const changed = changeSet.apply(source);
-    const preserveMarkerRhythm =
-      next !== null &&
-      !blankBefore &&
-      !/^\n[ \t]*\n/.test(scopeText(line.to, items[next].prefix.full.from));
     created.push({
       lineFrom: changed.lineAt(caret).from,
       bodyFrom: caret,
       ownerFrom: changeSet.mapPos(items[owner].prefix.full.from),
       kind: "additional",
-      ...(preserveMarkerRhythm ? { preserveMarkerRhythm: true } : {}),
+      markerExit: true,
     });
   }
   return finishListPlan(

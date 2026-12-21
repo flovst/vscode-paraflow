@@ -36,6 +36,16 @@ export interface MathSourceModel {
   continuationPrefix(expression: number, lineNumber: number): string;
 }
 
+// Queries arrive in source order. An enclosing range can cover many formulas.
+function rangeCursor(ranges: readonly MathRange[]) {
+  const ordered = [...ranges].sort((a, b) => a.from - b.from);
+  let i = 0;
+  return (position: number) => {
+    while (i < ordered.length && ordered[i].to <= position) i++;
+    return i < ordered.length && ordered[i].from <= position;
+  };
+}
+
 export function buildMathSourceModel(
   source: Text,
   tree: Tree,
@@ -44,7 +54,6 @@ export function buildMathSourceModel(
 ): MathSourceModel {
   const containers = createContainerSource(source, tree);
   const expressions: MathExpression[] = [];
-  const scopes: SyntaxNode[] = [];
   const readOnly: MathRange[] = [...readOnlyRanges];
   const callouts: MathRange[] = [];
   const candidates: SyntaxNode[] = [];
@@ -75,17 +84,17 @@ export function buildMathSourceModel(
       visit(child);
   };
   visit(tree.topNode);
-  const owns = (range: MathRange, position: number): boolean =>
-    range.from <= position && position < range.to;
+  const literalAt = rangeCursor(literalRanges);
+  const readOnlyAt = rangeCursor(readOnly);
+  const inCallout = rangeCursor(callouts);
   for (const node of candidates) {
     const marks = node.getChildren("MathMark");
     const opening = { from: marks[0].from, to: marks[0].to };
     const closing = { from: marks[1].from, to: marks[1].to };
-    if (literalRanges.some((range) => owns(range, opening.from))) continue;
+    if (literalAt(opening.from)) continue;
     const display = node.name === "MathBlock";
     const editable =
-      !readOnly.some((range) => owns(range, opening.from)) &&
-      (display || !callouts.some((range) => owns(range, opening.from)));
+      !readOnlyAt(opening.from) && (display || !inCallout(opening.from));
     const firstLine = source.lineAt(opening.from);
     const lastLine = source.lineAt(closing.from);
     if (!editable && firstLine.number !== lastLine.number) continue;
@@ -115,14 +124,49 @@ export function buildMathSourceModel(
       editable,
       rows,
     });
-    scopes.push(node);
   }
+  return mathModel(source, tree, expressions);
+}
+
+function mathModel(source: Text, tree: Tree, expressions: readonly MathExpression[]): MathSourceModel {
   return {
     source,
     expressions,
-    continuationPrefix: (expression, lineNumber) =>
-      containers.continuationPrefix(scopes[expression], lineNumber),
+    continuationPrefix(expression, lineNumber) {
+      let node = tree.resolveInner(expressions[expression].opening.from, 1);
+      while (node.parent && node.name !== "MathInline" && node.name !== "MathBlock")
+        node = node.parent;
+      return createContainerSource(source, tree).continuationPrefix(node, lineNumber);
+    },
   };
+}
+
+// The changed word is outside every expression. A formula on the same
+// line still needs the new line end, even if its own offsets don't move.
+export function rebaseMathSource(
+  previous: MathSourceModel,
+  source: Text,
+  tree: Tree,
+  { from, delta }: { from: number; delta: number },
+): MathSourceModel {
+  const expressions = previous.expressions;
+  const lineFrom = source.lineAt(from).from;
+  if (!delta || !expressions.length || expressions.at(-1)!.syntax.to < lineFrom)
+    return mathModel(source, tree, expressions);
+  const move = (at: number) => at < from ? at : at + delta;
+  const span = (range: MathRange) => ({ from: move(range.from), to: move(range.to) });
+  return mathModel(source, tree, expressions.map(expr => expr.syntax.to < lineFrom ? expr : {
+    ...expr,
+    syntax: span(expr.syntax),
+    opening: span(expr.opening),
+    closing: span(expr.closing),
+    rows: expr.rows.map(row => ({
+      lineNumber: row.lineNumber,
+      line: span(row.line),
+      body: span(row.body),
+      partialTab: row.partialTab && { ...row.partialTab, from: move(row.partialTab.from) },
+    })),
+  }));
 }
 
 export function mathBodyLineText(
@@ -146,24 +190,38 @@ export function mathBodyText(
     .join("\n");
 }
 
+/** Expressions are disjoint and ordered, with both syntax edges selectable. */
+export function firstMathEndingAtOrAfter(
+  model: MathSourceModel,
+  position: number,
+): number {
+  let low = 0, high = model.expressions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (model.expressions[mid].syntax.to < position) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
 export function mathBodyAt(
   model: MathSourceModel,
   position: number,
 ): { expression: number; row: number } | null {
-  for (
-    let expression = 0;
-    expression < model.expressions.length;
-    expression += 1
-  ) {
-    const rows = model.expressions[expression].rows;
-    for (let row = 0; row < rows.length; row += 1)
-      if (
-        (rows[row].body.from <= position && position <= rows[row].body.to) ||
-        rows[row].partialTab?.from === position
-      )
-        return { expression, row };
+  const expression = firstMathEndingAtOrAfter(model, position);
+  const value = model.expressions[expression];
+  if (!value || value.syntax.from > position) return null;
+  const rows = value.rows;
+  let row = 0, high = rows.length;
+  while (row < high) {
+    const mid = (row + high) >>> 1;
+    if (rows[mid].body.to < position) row = mid + 1;
+    else high = mid;
   }
-  return null;
+  const line = rows[row];
+  return line && (line.body.from <= position || line.partialTab?.from === position)
+    ? { expression, row }
+    : null;
 }
 
 export function mathPartialTabExpansion(

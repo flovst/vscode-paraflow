@@ -1,4 +1,5 @@
 import type { Text } from "@codemirror/state";
+import { documentText } from "./documentText";
 import type { MarkdownTree, MarkdownNode } from "../editor/markdownContext";
 import { decodeString } from "micromark-util-decode-string";
 import { editorFrontmatter } from "./frontmatter";
@@ -104,7 +105,7 @@ function discoverShorthand(
   source: Text,
   tree: MarkdownTree,
 ): readonly ShorthandRange[] {
-  const text = source.toString();
+  const text = documentText(source);
   if (!/[~^]|==/.test(text)) return [];
   const metadata = editorFrontmatter({
     length: source.length,

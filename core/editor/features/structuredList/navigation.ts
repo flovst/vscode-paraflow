@@ -10,6 +10,9 @@ import {
 } from "@codemirror/state";
 import { ViewPlugin, type EditorView } from "@codemirror/view";
 import { listBodyRowAt, listContext, type ListContext } from "./context";
+import type { ListBlankRun } from "./blankRuns";
+import { rowIndexAtOrAfter } from "./sourceModel";
+import { ordinaryNodeAt } from "../../markdownContext";
 import { quoteContext } from "../quote/context";
 import { deferCodeCompositionEnd } from "../codeBlock/composition";
 import { paragraphGapBoundary } from "../paragraph/navigation";
@@ -36,6 +39,15 @@ export function listNavigationComposing(state: EditorState): boolean {
   return state.field(composing, false) ?? false;
 }
 
+function normalizeQuote(state: EditorState, position: number): number {
+  const rows = quoteContext(state)?.rows;
+  if (!rows?.length) return position;
+  const row = rows[rowIndexAtOrAfter(rows, position)];
+  return row && row.line.from <= position
+    ? Math.max(position, row.bodyFrom)
+    : position;
+}
+
 function normalized(
   context: ListContext,
   position: number,
@@ -50,22 +62,15 @@ function normalized(
     const boundary =
       direction > 0 ? gap.opaqueBoundary.after : gap.opaqueBoundary.before;
     const edge = paragraphGapBoundary(state, boundary, direction);
-    const quote = quoteContext(state)?.rows.find(
-      (entry) => entry.line.from === state.doc.lineAt(edge).from,
-    );
-    return quote ? Math.max(edge, quote.bodyFrom) : edge;
+    return normalizeQuote(state, edge);
   }
   if (gap) {
-    const target =
-      bias > 0
-        ? context.rows.find((entry) => entry.line.from > position)
-        : context.rows.findLast((entry) => entry.line.to < position);
-    return bias > 0 ? target!.body.from : target!.body.to;
+    const next = rowIndexAtOrAfter(context.rows, position);
+    return bias > 0
+      ? context.rows[next].body.from
+      : context.rows[next - 1].body.to;
   }
-  const quote = quoteContext(state)?.rows.find(
-    (row) => row.line.from === state.doc.lineAt(position).from,
-  );
-  return quote ? Math.max(position, quote.bodyFrom) : position;
+  return normalizeQuote(state, position);
 }
 
 function cursorAt(
@@ -81,13 +86,21 @@ function cursorAt(
   );
 }
 
+const gaps = new WeakMap<readonly ListBlankRun[], Map<number, ListBlankRun>>();
+
 function ownedListGap(context: ListContext, position: number) {
-  const number = context.model.source.lineAt(position).number;
-  return context.blankRuns.find((run) =>
-    run.rows.some(
-      (row) => row.lineNumber === number && row.kind !== "editable",
-    ),
-  );
+  const { blankRuns } = context;
+  if (!blankRuns.length || position < blankRuns[0].rows[0].from) return;
+  let byLine = gaps.get(blankRuns);
+  if (!byLine) {
+    byLine = new Map();
+    for (const run of blankRuns)
+      for (const row of run.rows)
+        if (row.kind !== "editable" && !byLine.has(row.lineNumber))
+          byLine.set(row.lineNumber, run);
+    gaps.set(blankRuns, byLine);
+  }
+  return byLine.get(context.model.source.lineAt(position).number);
 }
 
 export function listSelectionFilter(
@@ -187,7 +200,7 @@ export function runListNavigation(
   )
     return false;
   const context = listContext(view.state);
-  if (!context) return false;
+  if (!context?.model.items.length) return false;
   const range = view.state.selection.main;
   const row = listBodyRowAt(context, range.head);
   const forward =
@@ -202,6 +215,17 @@ export function runListNavigation(
     );
     if (operation === "end" && moved.head === range.head) return true;
   } else if (operation === "left" || operation === "right") {
+    // A move inside an ordinary word cannot reach a marker or a hidden gap.
+    if (
+      !row &&
+      range.head > 0 &&
+      range.head < view.state.doc.length &&
+      /^[a-zA-Z0-9\u3400-\u9fff]{2}$/.test(
+        view.state.doc.sliceString(range.head - 1, range.head + 1),
+      ) &&
+      ordinaryNodeAt(context.tree, range.head)
+    )
+      return false;
     moved = view.moveByChar(range, forward);
     const target = listBodyRowAt(context, moved.head);
     const boundary =

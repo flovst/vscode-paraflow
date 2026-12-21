@@ -2,6 +2,7 @@ import {
   StateField,
   type Extension,
   type EditorState,
+  type Text,
 } from "@codemirror/state";
 import {
   Decoration,
@@ -18,7 +19,6 @@ import { editorSearchReveal } from "../../codeMirrorSearch";
 import { tableGridPresentation } from "./gridSelectionPresentation";
 import { tableFocus, tableGridSelection } from "./state";
 import { createMarkdownTableView, type MarkdownTableView } from "./tableView";
-import type { MarkdownTableModel } from "./sourceModel";
 import type { TableCellInputView } from "./cellInputView";
 import type { TableWrapPreference } from "./wrapPreference";
 import { createContainerSource } from "../../containerSource";
@@ -64,19 +64,22 @@ const views = new WeakMap<EditorView, Set<MountedTable>>();
 
 class TableWidget extends WidgetType {
   constructor(
-    readonly model: MarkdownTableModel,
     readonly table: number,
     readonly options: TablePresentationOptions,
-    readonly folds: readonly number[],
+    readonly topLevelSource: Text | null,
   ) {
     super();
   }
   eq(other: TableWidget): boolean {
-    return (
-      this.model === other.model &&
+    // Keep CM's measured block height when unrelated prose changes. The
+    // update listener refreshes cell targets even if CM reuses this widget.
+    // Container rails and list markers still need updateDOM on a reparse.
+    return this === other || (
       this.table === other.table &&
       this.options === other.options &&
-      this.folds === other.folds
+      this.topLevelSource !== null &&
+      other.topLevelSource !== null &&
+      this.topLevelSource.eq(other.topLevelSource)
     );
   }
   private decorate(dom: HTMLElement, view: EditorView) {
@@ -247,10 +250,11 @@ export function createTablePresentationExtension(
               Decoration.replace({
                 block: true,
                 widget: new TableWidget(
-                  model,
                   index,
                   options,
-                  listFoldAnchors(state),
+                  model.tree.topNode.childAfter(table.syntax.from)?.name === "Table"
+                    ? model.source.slice(table.syntax.from, table.syntax.to)
+                    : null,
                 ),
               }).range(
                 state.doc.lineAt(table.syntax.from).from,

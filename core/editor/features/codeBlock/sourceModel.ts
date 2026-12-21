@@ -1,4 +1,5 @@
 import type { Text } from "@codemirror/state";
+import { documentText } from "../../../markdown/documentText";
 import {
   createContainerSource,
   partialTabExpansion,
@@ -17,8 +18,7 @@ export function buildCodeBlockModel(
   tree: MarkdownTree,
   excluded: readonly CodeRange[] = [],
 ): CodeBlockModel {
-  const containers = createContainerSource(source, tree);
-  const callouts = calloutSourceIndex(source, tree);
+  const containers = () => createContainerSource(source, tree);
   const blocks: CodeBlock[] = [];
   const nodes: MarkdownNode[] = [];
   const pathFor = (node: MarkdownNode): MarkdownNode[] => {
@@ -31,13 +31,13 @@ export function buildCodeBlockModel(
   const listDirectOrigin = (node: MarkdownNode): number => {
     const initial = source.lineAt(node.from);
     return (
-      containers.ancestors(node, initial).findLast((part) => part.prefix)
+      containers().ancestors(node, initial).findLast((part) => part.prefix)
         ?.prefix?.to ?? initial.from
     );
   };
   const listWidth = (node: MarkdownNode): number => {
     const initial = source.lineAt(node.from);
-    return containers.listIndentColumns(node, initial, listDirectOrigin(node));
+    return containers().listIndentColumns(node, initial, listDirectOrigin(node));
   };
   const codeIndent = (node: MarkdownNode): number => {
     if (node.name === "CodeBlock") return 4;
@@ -45,7 +45,7 @@ export function buildCodeBlockModel(
     const line = source.lineAt(mark.from);
     return (
       markdownColumns(source.sliceString(line.from, mark.from)) -
-      containers.contentColumn(node, line.number)
+      containers().contentColumn(node, line.number)
     );
   };
   const visit = (node: MarkdownNode): void => {
@@ -86,13 +86,13 @@ export function buildCodeBlockModel(
       const rows = [];
       for (let number = first; number <= last; number += 1) {
         const line = source.line(number);
-        const ancestors = containers.ancestors(node, line);
+        const ancestors = containers().ancestors(node, line);
         const origin =
           ancestors.findLast((part) => part.prefix)?.prefix?.to ?? line.from;
         const text = texts.find(
           (part) => part.from < line.to && part.to > line.from,
         );
-        const { from, partialTab } = containers.bodyLine(
+        const { from, partialTab } = containers().bodyLine(
           node,
           number,
           codeIndent(node),
@@ -135,22 +135,24 @@ export function buildCodeBlockModel(
     )
       return;
     if (node.name === "Blockquote") {
-      const callout = calloutForQuote(callouts, node.from);
+      const callout = calloutForQuote(calloutSourceIndex(source, tree), node.from);
       if (callout && !callout.header) return;
     }
     for (let child = node.firstChild; child; child = child.nextSibling)
       visit(child);
   };
-  visit(tree.topNode);
+  // Fences need a run of at least three markers. Indented code needs
+  // four columns of whitespace, including after a list or quote prefix.
+  if (/`{3}|~{3}| {4}|\t/.test(documentText(source))) visit(tree.topNode);
   return {
     source,
     blocks,
     containerLine: (block, lineNumber) =>
-      containers.ancestors(nodes[block], source.line(lineNumber)),
+      containers().ancestors(nodes[block], source.line(lineNumber)),
     listSource: (block, ancestorIndex) => {
       const node = pathFor(nodes[block])[ancestorIndex];
       const line = source.lineAt(node.from);
-      const origin = containers.listOrigin(node, line);
+      const origin = containers().listOrigin(node, line);
       const directOrigin = listDirectOrigin(node);
       const mark = node.getChild("ListMark")!;
       const list = node.parent!;
@@ -164,7 +166,7 @@ export function buildCodeBlockModel(
           previous?.name === "Paragraph" &&
           source.lineAt(previous.to).number + 1 === line.number,
         indentColumns: listWidth(node),
-        residualColumns: containers.listResidualColumns(
+        residualColumns: containers().listResidualColumns(
           node,
           line,
           directOrigin,
@@ -175,7 +177,7 @@ export function buildCodeBlockModel(
       };
     },
     continuationPrefix: (block, lineNumber) =>
-      containers.continuationPrefix(
+      containers().continuationPrefix(
         nodes[block],
         lineNumber,
         codeIndent(nodes[block]),

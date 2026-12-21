@@ -1,6 +1,9 @@
 import { editorDisplay } from './preferences';
+import type { CoreAPI } from '../src/webview/core-types';
+import type { ViewPosition } from '../src/shared/modes';
 import { codeDisplayOptions } from '../core/editor/displayPreference';
-import { renderMarkdown } from '../core/preview/markdownRenderer';
+import { READING_HEADING_ID_PREFIX, renderMarkdown, type MarkdownRenderContext } from '../core/preview/markdownRenderer';
+import { parseMarkdownFragment } from '../core/editor/links/fragments';
 import { READING_VIEW_CSS } from '../core/preview/styles';
 import { relativeMarkdownTarget } from '../core/preview/resourceResolver';
 import { createDocumentSearchBar, isPressed } from '../core/editor/documentSearchBar';
@@ -9,7 +12,7 @@ import { EditorState } from '@codemirror/state';
 import { createCodeBlockDisplay } from '../core/preview/codeBlockDisplay';
 
 // Reuse the upstream sanitized renderer, source anchors, search UI and CM query engine.
-export function mountReading(parent, session, onError, onSelection, openLink) {
+export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, onSelection, openLink) => {
   const document = parent.ownerDocument;
   const root = document.createElement('section'); root.className = 'paraflow-reading'; root.tabIndex = 0;
   root.setAttribute('role', 'document'); root.setAttribute('aria-label', 'ReadingView');
@@ -20,36 +23,56 @@ export function mountReading(parent, session, onError, onSelection, openLink) {
   const search = createDocumentSearchBar(document, onError); search.dom.hidden = true;
   const excerpt = document.createElement('pre'); excerpt.className = 'reading-search-source'; excerpt.hidden = true;
   root.append(style, search.dom, excerpt, article); parent.append(root);
-  let source = '', revision = -1, selected = { anchor: 0, head: 0 }, matches = [], index = -1;
+  let source = '', revision = -1, selected = { anchor: 0, head: 0 }, index = -1;
+  let matches: ViewPosition['selection'][] = [];
   let disposeCode = () => {};
   let options = codeDisplayOptions(editorDisplay.get());
+  let renderedMath = editorDisplay.get().math;
   function paintCode() {
     disposeCode = createCodeBlockDisplay(article, options, text => navigator.clipboard.writeText(text), onError);
   }
   const stopSettings = editorDisplay.subscribe(() => {
     article.dataset.paraflowImageCenter = String(editorDisplay.get().imageCenter);
     const next = codeDisplayOptions(editorDisplay.get());
-    if (JSON.stringify(options) !== JSON.stringify(next)) {
+    if (renderedMath !== editorDisplay.get().math) {
+      options = next;
+      render();
+    } else if (JSON.stringify(options) !== JSON.stringify(next)) {
       options = next;
       disposeCode();
       paintCode();
     }
   });
   let active = true;
-  const context = { rootPath: '/', currentRelativePath: document.body.dataset.notePath || 'document.md', policy: { caseSensitive: true }, absolutePath: (_root, relative) => '/' + relative,
+  const context: MarkdownRenderContext = { rootPath: '/', currentRelativePath: document.body.dataset.notePath || 'document.md', policy: { caseSensitive: true }, absolutePath: (_root, relative) => '/' + relative,
     wikiIndex: { resolve: () => ({ kind: 'missing' }), insertionTarget: id => id }, viewportAnchors: true, locale: document.documentElement.lang.startsWith('zh') ? 'zh-CN' : 'en-US' };
-  const relative = target => relativeMarkdownTarget(context.currentRelativePath, target.relativePath, context.policy) + (target.fragment ? '#' + encodeURIComponent(target.fragment) : '');
-  const anchors = () => [...article.querySelectorAll('[data-md-source-from]')];
-  let pendingAnchor;
-  function locate(offset) {
-    return anchors().filter(e => +e.dataset.mdSourceFrom <= offset && offset <= +e.dataset.mdSourceTo).sort((a,b) => (+a.dataset.mdSourceTo - +a.dataset.mdSourceFrom) - (+b.dataset.mdSourceTo - +b.dataset.mdSourceFrom))[0]
-      || anchors().find(e => +e.dataset.mdSourceFrom >= offset) || article.lastElementChild;
+  const relative = (target: { relativePath: string; fragment?: string }) => relativeMarkdownTarget(context.currentRelativePath, target.relativePath, context.policy) + (target.fragment ? '#' + encodeURIComponent(target.fragment) : '');
+  function fragmentTarget(fragment: string, encoded: string) {
+    if (!fragment) return;
+    const byId = (id: string) => {
+      const target = document.getElementById(id);
+      return article.contains(target) ? target : null;
+    };
+    // GFM footnote IDs keep percent escapes. Prefer the exact rendered ID over a heading slug.
+    const exact = byId(encoded) || (fragment !== encoded && byId(fragment)) || byId(READING_HEADING_ID_PREFIX + fragment);
+    if (exact) return exact;
+    const { block, name } = parseMarkdownFragment(fragment);
+    if (!block && name && name !== fragment) return byId(READING_HEADING_ID_PREFIX + name);
   }
-  function locateVisible(position) {
+  const anchors = () => [...article.querySelectorAll<HTMLElement>('[data-md-source-from]')];
+  type Anchor = NonNullable<ViewPosition['scrollAnchor']>;
+  let pendingAnchor: (Anchor & { left: number }) | undefined;
+  function locate(offset: number) {
+    const blocks = anchors();
+    const length = (block: HTMLElement) => Number(block.dataset.mdSourceTo) - Number(block.dataset.mdSourceFrom);
+    return blocks.filter(e => Number(e.dataset.mdSourceFrom) <= offset && offset <= Number(e.dataset.mdSourceTo))
+      .sort((a,b) => length(a) - length(b))[0] || blocks.find(e => Number(e.dataset.mdSourceFrom) >= offset) || article.lastElementChild;
+  }
+  function locateVisible(position: number) {
     let best, bestDistance = Infinity, bestLength = Infinity;
     for (const block of anchors()) {
       if (root.clientHeight && !block.getBoundingClientRect().height) continue;
-      const from = +block.dataset.mdSourceFrom;
+      const from = Number(block.dataset.mdSourceFrom);
       const to = +(block.dataset.mdSourceTo ?? from);
       const length = to - from;
       const distance = Math.max(from - position, position - to, 0);
@@ -69,7 +92,7 @@ export function mountReading(parent, session, onError, onSelection, openLink) {
       if (block.dataset.mdSourceTo === undefined) continue;
       const rect = block.getBoundingClientRect();
       if (!rect.height || rect.bottom <= top || rect.top >= bottom) continue;
-      const anchor = { position: +block.dataset.mdSourceFrom, offset: rect.top - top };
+      const anchor = { position: Number(block.dataset.mdSourceFrom), offset: rect.top - top };
       if (anchor.offset >= 0) return anchor;
       if (!partial || anchor.offset >= partial.offset) partial = anchor;
     }
@@ -85,7 +108,7 @@ export function mountReading(parent, session, onError, onSelection, openLink) {
   }
   const resize = document.defaultView?.ResizeObserver ? new document.defaultView.ResizeObserver(applyPendingAnchor) : undefined;
   const cancelPendingAnchor = () => { pendingAnchor = undefined; resize?.disconnect(); };
-  function applyAnchor(anchor, left = 0, fallbackScrollTop) {
+  function applyAnchor(anchor: Anchor, left = 0, fallbackScrollTop?: number) {
     pendingAnchor = { position: anchor.position, offset: anchor.offset, left };
     if (root.clientHeight) {
       applyPendingAnchor();
@@ -101,10 +124,10 @@ export function mountReading(parent, session, onError, onSelection, openLink) {
   const scrollIntentEvents = ['wheel', 'pointerdown', 'keydown', 'touchstart'];
   for (const name of scrollIntentEvents) root.addEventListener(name, cancelPendingAnchor, true);
   article.addEventListener('load', applyPendingAnchor, true);
-  function reveal(offset) {
+  function reveal(offset: number) {
     cancelPendingAnchor();
     const block = locate(offset); if (!block) return;
-    for (let e = block; e && e !== article; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true;
+    for (let e: Element | null = block; e && e !== article; e = e.parentElement) if (e.tagName === 'DETAILS') e.setAttribute('open', '');
     root.querySelectorAll('.reading-search-match').forEach(e => e.classList.remove('reading-search-match'));
     block.classList.add('reading-search-match'); block.scrollIntoView?.({ block: 'center' });
   }
@@ -113,7 +136,8 @@ export function mountReading(parent, session, onError, onSelection, openLink) {
     matches = [];
     if (query.valid && search.input.value) {
       const cursor = query.getCursor(EditorState.create({ doc: source }));
-      while (!cursor.next().done) matches.push({ anchor: cursor.value.from, head: cursor.value.to });
+      for (let match = cursor.next(); !match.done; match = cursor.next())
+        matches.push({ anchor: match.value.from, head: match.value.to });
     }
     index = matches.length ? (navigate ? (index + (backwards ? -1 : 1) + matches.length) % matches.length : 0) : -1;
     search.showResult(index + 1, matches.length, !query.valid);
@@ -130,33 +154,44 @@ export function mountReading(parent, session, onError, onSelection, openLink) {
   for (const toggle of [search.matchCase, search.wholeWord, search.regexp]) toggle.addEventListener('click', () => find());
   search.next.onclick = () => find(true); search.previous.onclick = () => find(true, true); search.close.onclick = close;
   search.dom.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); find(true, e.shiftKey); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
-  root.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['z','y'].includes(e.key.toLowerCase()) && !e.target.closest('input')) { e.preventDefault(); e.stopPropagation(); return; } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); toggleFind(); } });
+  root.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === 'f') { e.preventDefault(); e.stopPropagation(); toggleFind(); }
+    else if ((key === 'z' || key === 'y') && e.target !== search.input) { e.preventDefault(); e.stopPropagation(); }
+  });
   function toggleFind() { search.dom.hidden = false; search.input.focus(); search.input.select(); return true; }
   for (const name of ['beforeinput', 'paste', 'drop', 'cut', 'dragstart']) article.addEventListener(name, e => { e.preventDefault(); e.stopPropagation(); });
   function render() {
     if (!active) return;
-    const snapshot = session.snapshot(); if (revision === snapshot.revision) return;
-    if (revision >= 0 && source === snapshot.editorText) { revision = snapshot.revision; return; }
+    const snapshot = session.snapshot();
+    const blockDisplay = editorDisplay.get();
+    if (renderedMath === blockDisplay.math && revision >= 0 &&
+        (revision === snapshot.revision || source === snapshot.editorText)) {
+      revision = snapshot.revision;
+      return;
+    }
     const wasTop = root.scrollTop <= 0;
     const anchor = revision >= 0 ? captureScrollAnchor() : undefined;
     revision = snapshot.revision; source = snapshot.editorText;
     disposeCode();
-    const result = renderMarkdown(source, context); article.innerHTML = result.html;
+    const result = renderMarkdown(source, { ...context, blockDisplay }); article.innerHTML = result.html;
+    renderedMath = blockDisplay.math;
     for (const paragraph of article.querySelectorAll('p')) {
       if (paragraph.querySelector('img') && !paragraph.textContent.trim()) paragraph.classList.add('paraflow-reading-standalone-image');
     }
-    article.querySelectorAll('[data-md-task]').forEach(e => { e.setAttribute('role', 'checkbox'); e.setAttribute('aria-checked', String(e.dataset.mdTask === 'checked')); e.setAttribute('aria-readonly', 'true'); });
+    article.querySelectorAll<HTMLElement>('[data-md-task]').forEach(e => { e.setAttribute('role', 'checkbox'); e.setAttribute('aria-checked', String(e.dataset.mdTask === 'checked')); e.setAttribute('aria-readonly', 'true'); });
     article.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'));
-    article.querySelectorAll('input,textarea,select,button').forEach(e => { e.disabled = true; });
+    article.querySelectorAll('input,textarea,select,button').forEach(e => e.setAttribute('disabled', ''));
     paintCode();
-    for (const element of article.querySelectorAll('[data-md-target]')) {
-      const target = result.targets.get(element.dataset.mdTarget);
+    for (const element of article.querySelectorAll<HTMLElement>('[data-md-target]')) {
+      const target = result.targets.get(element.dataset.mdTarget!);
       const href = target?.kind === 'external' ? target.url : target?.kind === 'local' ? relative(target) : target?.kind === 'fragment' ? '#' + encodeURIComponent(target.fragment) : undefined;
-      if (!href) continue;
-      if (element.tagName === 'IMG') { element.src = new URL(href, document.body.dataset.resourceBase).href; }
+      if (!target || !href) continue;
+      if (element.tagName === 'IMG') { element.setAttribute('src', new URL(href, document.body.dataset.resourceBase).href); }
       else { element.setAttribute('href', href); element.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
-        if (href.startsWith('#')) { const id = decodeURIComponent(href.slice(1)); const target = document.getElementById('user-content-' + id) || document.getElementById(id); target?.scrollIntoView?.(); }
+        if (target.kind === 'fragment') fragmentTarget(target.fragment, href.slice(1))?.scrollIntoView();
         else openLink?.(href);
       }); }
     }
@@ -167,7 +202,7 @@ export function mountReading(parent, session, onError, onSelection, openLink) {
   function topOffset() { const top = root.getBoundingClientRect().top; return +(anchors().find(e => e.getBoundingClientRect().bottom > top + 5)?.dataset.mdSourceFrom ?? selected.head); }
   function selectionChange() {
     const sel = document.getSelection(); if (!sel?.anchorNode || !article.contains(sel.anchorNode) || !article.contains(sel.focusNode)) return;
-    const element = (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)?.closest('[data-md-source-from]');
+    const element = (sel.anchorNode.nodeType === 1 ? sel.anchorNode as Element : sel.anchorNode.parentElement)?.closest<HTMLElement>('[data-md-source-from]');
     const from = +(element?.dataset.mdSourceFrom ?? 0);
     selected = { anchor: from, head: from }; onSelection?.();
   }
@@ -175,6 +210,10 @@ export function mountReading(parent, session, onError, onSelection, openLink) {
   const unsubscribe = session.subscribe(() => { try { render(); } catch (e) { onError(e); } }); render();
   return { focus: async () => root.focus({ preventScroll: true }), prepareToLeave() {}, whenInputSettled() {}, destroy() { cancelPendingAnchor(); for (const name of scrollIntentEvents) root.removeEventListener(name, cancelPendingAnchor, true); article.removeEventListener('load', applyPendingAnchor, true); stopSettings(); unsubscribe(); disposeCode(); document.removeEventListener('selectionchange', selectionChange); search.destroy(); root.remove(); },
     setMode() {}, setActive(value) { active = value; if (active) render(); }, toggleFind, revision: () => revision, applyEdit: () => false,
+    navigateFragment(fragment: string) {
+      cancelPendingAnchor();
+      fragmentTarget(fragment, encodeURIComponent(fragment))?.scrollIntoView();
+    },
     viewState: () => {
       const scrollAnchor = captureScrollAnchor();
       return { selection: selected, scrollTop: root.scrollTop, scrollLeft: root.scrollLeft, ...(scrollAnchor ? { scrollAnchor } : {}), topOffset: root.scrollTop <= 0 ? 0 : (scrollAnchor?.position ?? topOffset()) };
@@ -196,4 +235,4 @@ export function mountReading(parent, session, onError, onSelection, openLink) {
       else if (state.selection) reveal(state.selection.head);
     },
   };
-}
+};

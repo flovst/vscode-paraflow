@@ -305,11 +305,11 @@ export function createInlineFormatInputExtension(
         composition.ended = true;
         schedule(50);
       };
-      const input = (event: InputEvent) => {
+      const input = (event: Event) => {
         if (
           event.target === view.contentDOM &&
           composition?.ended &&
-          !event.isComposing
+          !("isComposing" in event && event.isComposing)
         )
           schedule(0);
       };

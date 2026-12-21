@@ -2,6 +2,7 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { StateField, type EditorState } from "@codemirror/state";
 import { createContainerSource } from "../../containerSource";
 import { externalSyntaxRanges, type MarkdownTree } from "../../markdownContext";
+import { plainBlockChange } from "../../plainBlockChange";
 import type { CreatedQuoteBody } from "./editPlan";
 import type { QuoteBodyRow, QuoteModel, QuoteSourceRange } from "./model";
 import { buildQuoteModel } from "./sourceModel";
@@ -22,9 +23,8 @@ function admittedModel(
   draft: QuoteDraft | null,
   tree: MarkdownTree,
 ): QuoteModel {
-  const pending = draft
-    ? model.quotes.findIndex((quote) => quote.syntax.from === draft.markerFrom)
-    : -1;
+  if (!draft) return model;
+  const pending = model.quotes.findIndex((quote) => quote.syntax.from === draft.markerFrom);
   const kept = new Map<number, number>();
   const delayed = new Set<number>();
   model.quotes.forEach((quote, index) => {
@@ -45,10 +45,10 @@ function admittedModel(
     if (!delayed.has(row.quote))
       return [{ ...row, quote: kept.get(row.quote)! }];
     const owner =
-      draft!.owner?.kind !== "quote"
+      draft.owner?.kind !== "quote"
         ? -1
         : model.quotes.findIndex(
-            (quote) => quote.syntax.from === draft!.owner!.from,
+            (quote) => quote.syntax.from === draft.owner!.from,
           );
     if (owner < 0) return [];
     const ancestors = row.ancestors.filter(
@@ -78,7 +78,7 @@ function admittedModel(
   const opaque = model.opaque
     .filter((leaf) => !delayed.has(leaf.quote))
     .map((leaf) => ({ ...leaf, quote: kept.get(leaf.quote)! }));
-  if (draft?.owner?.kind === "quote") {
+  if (draft.owner?.kind === "quote") {
     const owner = model.quotes.findIndex(
       (quote) => quote.syntax.from === draft.owner!.from,
     );
@@ -139,6 +139,8 @@ function buildContext(state: EditorState): QuoteContext | null {
       model.quotes[row.quote].syntax.from === record.ownerFrom
     );
   });
+  if (!createdBodies.length)
+    return { tree, model, excluded, rows: model.rows, createdBodies };
   const rows = new Map(model.rows.map((row) => [row.line.from, row]));
   for (const record of createdBodies) {
     const row = quoteEditableRowAt(model, record.bodyFrom, createdBodies)!;
@@ -153,9 +155,45 @@ function buildContext(state: EditorState): QuoteContext | null {
   };
 }
 
+// Only used for changes in a separate top-level block. All parts of a
+// quote, including a surrounding list and parser owners, move together.
+function moveQuotes(model: QuoteModel, source: EditorState["doc"], from: number, delta: number): QuoteModel {
+  if (!delta || (model.quotes.at(-1)?.syntax.from ?? -1) < from)
+    return { ...model, source };
+  const move = (range: QuoteSourceRange) => ({ from: range.from + delta, to: range.to + delta });
+  return {
+    source,
+    quotes: model.quotes.map(quote => quote.syntax.from < from ? quote : {
+      ...quote,
+      syntax: move(quote.syntax),
+      listAncestor: quote.listAncestor && move(quote.listAncestor),
+      prefixes: quote.prefixes.map(move),
+    }),
+    rows: model.rows.map(row => row.line.from < from ? row : {
+      ...row,
+      line: move(row.line),
+      bodyFrom: row.bodyFrom + delta,
+      parserOwner: { name: row.parserOwner.name, ...move(row.parserOwner) },
+      ancestors: row.ancestors.map(part => ({
+        ...part, syntax: move(part.syntax), prefix: part.prefix && move(part.prefix),
+      })),
+    }),
+    opaque: model.opaque.map(leaf => leaf.owned.from < from ? leaf : {
+      ...leaf, syntax: move(leaf.syntax), owned: move(leaf.owned),
+    }),
+  };
+}
+
 export const quoteContextState = StateField.define<QuoteContext | null>({
   create: buildContext,
   update(value, transaction) {
+    const edit = value && plainBlockChange(transaction);
+    if (edit && !value.createdBodies.length && !quoteCreatedBodies(transaction.state).length &&
+        !quoteDraftAt(transaction.startState) && !quoteDraftAt(transaction.state)) {
+      const tree = syntaxTree(transaction.state);
+      const model = moveQuotes(value.model, transaction.newDoc, edit.from, edit.delta);
+      return { tree, model, rows: model.rows, excluded: externalSyntaxRanges(transaction.state, tree), createdBodies: [] };
+    }
     return !value ||
       transaction.docChanged ||
       transaction.reconfigured ||

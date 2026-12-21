@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.4
+
+- Keep typing outside closed code fences when removing an empty list item. Preserve the starting number and authored blank lines when leaving a list.
+- Restore the caret after undo and redo across editing modes, and keep the latest settings when input composition ends.
+- Keep tall tables and the paragraph below them in view while typing. Reuse unchanged cells, limit code highlighting to nearby blocks and batch word counts.
+- Follow heading links within and across files in reading and editing views. Reuse open tabs when jumping to a different heading in the same file.
+- Add math shortcuts, document and workspace macros, automatic numbering options and opt-in equation references.
+- Reuse unchanged lists, quotes, and equations when typing in long documents. Keep task checkboxes and fold buttons aligned after edits.
+- Keep the status bar menu open when focus returns to the editor. Start math macro imports in the active workspace folder.
+- Restore native draft comparisons and table focus on VS Code 1.100 when ParaFlow is the default Markdown editor.
+
 ## 0.0.3 · Private preview
 
 - Keep the caret on the editable paragraph after leaving a list and redoing the change.

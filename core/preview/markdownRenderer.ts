@@ -47,7 +47,7 @@ import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified, type Plugin } from "unified";
-import { renderMath } from "../markdown/mathRenderer";
+import { renderMathSequence } from "../markdown/mathSequence";
 import { createMathMarkdownSupport } from "../markdown/mathGrammar";
 import { htmlTableContentToHast } from "./htmlTableDisplay";
 import { applyReadingHtmlTables } from "./htmlTableSource";
@@ -345,11 +345,16 @@ const remarkRenderMath: Plugin<[], MdastRoot> = () => (tree, file) => {
     if ("children" in node) for (const child of node.children) visit(child);
   };
   visit(tree);
-  let total = 0;
-  for (const node of formulas.sort(
+  if (!formulas.length) return;
+  formulas.sort(
     (a, b) => a.position!.start.offset! - b.position!.start.offset!,
-  )) {
-    if (data.context.blockDisplay?.mathPreview === false) {
+  );
+  const renders = data.context.blockDisplay?.mathPreview === false ? null : renderMathSequence(
+    formulas.map(node => ({ source: node.value, display: node.type === "math" })),
+    data.context.blockDisplay?.math,
+  ).values;
+  for (const node of formulas) {
+    if (!renders) {
       node.data = {
         hName: node.type === "math" ? "pre" : "code",
         hChildren: [
@@ -364,14 +369,8 @@ const remarkRenderMath: Plugin<[], MdastRoot> = () => (tree, file) => {
       };
       continue;
     }
-    const rendered = renderMath(node.value, node.type === "math");
     const index = data.math.length;
-    data.math.push({
-      source: node.value,
-      html: rendered.html,
-      numberBefore: total,
-    });
-    total += rendered.automaticSlots;
+    data.math.push(renders[index]);
     node.data = {
       hName: node.type === "math" ? "div" : "span",
       hProperties: { dataMdMath: String(index) },

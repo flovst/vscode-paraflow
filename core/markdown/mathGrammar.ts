@@ -239,9 +239,15 @@ const mathConfig: MarkdownConfig = {
     },
   ],
   wrap(inner, input, _fragments, ranges) {
+    let text: string | undefined;
     const facts: ParseFacts = {
       metadata: metadataInputs.get(input) ?? null,
-      text: ranges.map((range) => input.read(range.from, range.to)).join(""),
+      // Only block math and standalone %% comments need lookahead.
+      get text() {
+        return (text ??= ranges
+          .map(({ from, to }) => input.read(from, to))
+          .join(""));
+      },
       start: ranges[0].from,
       ranges,
       frames: [],

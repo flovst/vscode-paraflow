@@ -8,7 +8,7 @@ Search icons from Microsoft VS Code Codicons are used unmodified under CC BY 4.0
 
 ## Editing behavior, test fixtures, and icon
 
-The following license applies to the adapted list fixtures, table caret and document boundary handling, and the icon with a blue arc.
+The following license applies to the adapted list fixtures and editing behavior, table caret and document boundary handling, math shortcuts, and the icon with a blue arc.
 
 MIT License
 

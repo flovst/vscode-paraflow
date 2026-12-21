@@ -1058,7 +1058,10 @@ function caretOutdent(
         to: boundary,
         insert: ("\n" + listContainerPrefix(model, row.item)).repeat(count),
       });
-    edits.tail(row.item, -2);
+    // Removing the first empty marker leaves the original start number in place.
+    const removesFirstEmpty =
+      row.body.from === row.body.to && model.groups[item.group].items[0] === row.item;
+    edits.tail(row.item, removesFirstEmpty ? -1 : -2);
   }
   const result = finishMovement(
     edits,

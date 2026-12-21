@@ -1,18 +1,12 @@
 import type { ViewPosition } from '../shared/modes';
-export interface SourceChange { from: number; to: number; insert: string }
-export interface SessionSnapshot { editorText: string; text: string; lineSeparator: '\n'; revision: number; editingEnabled: boolean }
-export interface EditorSession {
-  snapshot(): SessionSnapshot;
-  subscribe(listener: (snapshot: SessionSnapshot) => void): () => void;
-  apply(changes: readonly SourceChange[]): void;
-  assertCanApply(changes: readonly SourceChange[]): void;
-  requestAutomaticSave(): Promise<string>;
-}
+import type { EditorSession, SourceChange } from '../../core/editor/session';
+export type { EditorSession, SessionSnapshot, SourceChange } from '../../core/editor/session';
 export interface EditorBinding {
   focus(): Promise<void>;
+  navigateFragment?(fragment: string): void;
   prepareToLeave(): void | Promise<void>;
   whenInputSettled(): void | Promise<void>;
-  restoreEditingSelection(selection: { anchor: number; head: number }): void;
+  restoreEditingSelection(selection: { anchor: number; head: number }, history?: { before: string }): void;
   destroy(): void;
   setMode(mode: 'source' | 'live'): void;
   setActive?(active: boolean): void;

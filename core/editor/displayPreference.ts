@@ -112,7 +112,7 @@ export function createEditorDisplayPreference(store: {
   };
   return {
     get,
-    async set<K extends keyof EditorDisplaySettings>(
+    async set<K extends Exclude<keyof EditorDisplaySettings, "math">>(
       key: K,
       value: EditorDisplaySettings[K],
     ) {
@@ -136,6 +136,7 @@ function isDisplaySetting(
   key: keyof EditorDisplaySettings,
   value: unknown,
 ): value is EditorDisplaySettings[keyof EditorDisplaySettings] {
+  if (key === "math") return false;
   if (key === "sourceTabSize" || key === "bodyTabSize")
     return (
       typeof value === "number" &&

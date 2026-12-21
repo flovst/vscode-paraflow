@@ -2,12 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
-import { applyLezerMarkdownPatch } from './apply-lezer-markdown-patch.mjs';
-import { applyKatexPatch } from './apply-katex-patch.mjs';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 await fs.mkdir('dist', { recursive: true });
-await applyLezerMarkdownPatch();
-await applyKatexPatch();
 const codicons = Object.fromEntries(await Promise.all([
   'chevron-down', 'chevron-right', 'arrow-up', 'arrow-down', 'close',
   'list-selection', 'multiple-windows', 'replace', 'replace-all',

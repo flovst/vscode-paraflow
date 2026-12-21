@@ -2,6 +2,7 @@ import type { Text } from "@codemirror/state";
 import type { Tree } from "@lezer/common";
 import type { MarkdownConfig } from "@lezer/markdown";
 import { editorFrontmatter } from "./frontmatter";
+import { documentText } from "./documentText";
 
 export const obsidianCommentGrammar: MarkdownConfig = {
   defineNodes: [
@@ -32,6 +33,8 @@ export interface MarkdownComment {
 }
 
 export function markdownComments(doc: Text, tree: Tree): MarkdownComment[] {
+  const source = documentText(doc);
+  if (!source.includes("%%") && !source.includes("<!--")) return [];
   const metadataEnd =
     editorFrontmatter({
       length: doc.length,

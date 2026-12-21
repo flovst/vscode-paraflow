@@ -3,10 +3,17 @@ import {
   StateField,
   type EditorState,
   type StateEffect,
+  type Transaction,
 } from "@codemirror/state";
+import { plainBlockChange } from "../../plainBlockChange";
 import { externalSyntaxRanges, type MarkdownTree } from "../../markdownContext";
 import type { ListBodyRow, ListModel, SourceRange } from "./model";
-import { buildListModel } from "./sourceModel";
+import {
+  buildListModel,
+  rebaseListModel,
+  rowIndexAtOrAfter,
+  shiftListRow,
+} from "./sourceModel";
 import {
   createdListBodyValidator,
   listCreatedBodies,
@@ -81,16 +88,63 @@ export const listContextState = StateField.define<ListContext | null>({
       listCreatedBodies(transaction.startState) !==
         listCreatedBodies(transaction.state) ||
       pendingDraft(transaction.startState) !== pendingDraft(transaction.state)
-      ? buildContext(transaction.state)
+      ? buildContext(transaction.state, value, transaction)
       : value;
   },
 });
 
-function buildContext(state: EditorState): ListContext | null {
+function rebaseContext(
+  previous: ListContext,
+  transaction: Transaction,
+  tree: MarkdownTree,
+  excluded: readonly SourceRange[],
+): ListContext | null {
+  const edit = plainBlockChange(transaction);
+  if (!edit || pendingDraft(transaction.startState) ||
+      listCreatedBodies(transaction.startState).length ||
+      excluded.some((range) => range.from <= edit.from && range.to >= edit.from))
+    return null;
+  const { from, delta } = edit;
+  const model = rebaseListModel(previous.model, transaction.newDoc, tree, from, delta);
+  if (model.rows === previous.model.rows)
+    return { ...previous, model, tree, excluded };
+
+  const move = (row: ListBodyRow) =>
+    row.line.from < from ? row : shiftListRow(row, delta);
+  // Context keeps just one row per physical line, unlike the source model.
+  const rows = previous.rows.length === model.rows.length
+    ? model.rows
+    : previous.rows.map(move);
+  const blankRuns = previous.blankRuns.map((run) => {
+    if (run.rows[0].from < from) return run;
+    const moved = {
+      rows: run.rows.map((row) => ({ ...row, from: row.from + delta })),
+      bodies: run.bodies.map(move),
+    };
+    if (!run.opaqueBoundary) return moved;
+    const { before, after } = run.opaqueBoundary;
+    return {
+      ...moved,
+      opaqueBoundary: { before: before + delta, after: after + delta },
+    };
+  });
+  return { ...previous, model, tree, excluded, rows, blankRuns };
+}
+
+function buildContext(
+  state: EditorState,
+  previous?: ListContext | null,
+  transaction?: Transaction,
+): ListContext | null {
   const tree = ensureSyntaxTree(state, state.doc.length, 50);
   if (!tree) return null;
   const excluded = externalSyntaxRanges(state, tree);
   const draft = pendingDraft(state);
+  const records = listCreatedBodies(state);
+  if (previous && transaction && !draft && !records.length) {
+    const reused = rebaseContext(previous, transaction, tree, excluded);
+    if (reused) return reused;
+  }
   const model = listModelWithPendingBody(
     buildListModel(state.doc, tree, excluded),
     draft?.owner?.kind === "list"
@@ -103,7 +157,6 @@ function buildContext(state: EditorState): ListContext | null {
   );
   const rows = new Map(model.rows.map((row) => [row.line.from, row]));
   const createdBodies: CreatedListBody[] = [];
-  const records = listCreatedBodies(state);
   if (records.length) {
     const validBody = createdListBodyValidator(state.doc, tree, excluded);
     for (const record of records) {
@@ -167,8 +220,8 @@ export function listBodyRowAt(
   context: ListContext,
   position: number,
 ): ListBodyRow | null {
-  const line = context.model.source.lineAt(position);
-  return context.rows.find((row) => row.line.from === line.from) ?? null;
+  const row = context.rows[rowIndexAtOrAfter(context.rows, position)];
+  return row && row.line.from <= position ? row : null;
 }
 
 export function normalizeListBodyCaret(

@@ -3,9 +3,10 @@
 # Published source: https://registry.npmjs.org/@lezer/markdown/-/markdown-1.7.2.tgz
 # MIT License; Copyright (C) 2020 Marijn Haverbeke and others.
 # The package LICENSE is retained unchanged and must accompany distribution.
+diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -561,8 +561,13 @@
+@@ -561,3 +561,7 @@ const DefaultBlockParsers = {
          let marks = [], trailing = end != EmptyLine;
 -        while (!end.test(line.text) && cx.nextLine()) {
 +        let table = end == EmptyLine && /^<table(?:[\t \r>]|$)/i.test(line.text.slice(line.pos));
@@ -14,16 +15,13 @@
 +            if (!cx.nextLine())
 +                break;
              if (line.depth < cx.stack.length) {
-                 trailing = false;
-                 break;
+@@ -566,2 +570,4 @@ const DefaultBlockParsers = {
              }
 +            if (tableClosed && line.pos == line.text.length)
 +                break;
              for (let m of line.markers)
-                 marks.push(m);
-@@ -794,2 +794,15 @@
--        lines: while (this.nextLine()) {
-+        lines: while (this.nextLine()) {
+@@ -794,2 +800,15 @@ class BlockContext {
+         lines: while (this.nextLine()) {
 +            let disposition = null;
 +            for (let parser of leaf.parsers) {
 +                let result = parser.beforeLine?.(this, line, leaf, line.depth);
@@ -38,10 +36,8 @@
 +                continue;
 +            }
              if (line.pos == line.text.length)
-@@ -879,4 +892,21 @@
-         return this.scanLine(this.absoluteLineEnd + 1).text;
+@@ -880,2 +899,19 @@ class BlockContext {
      }
--    moveRangeI() {
 +    matchContinuation(lineStart, text) {
 +        let probe = Object.create(this);
 +        probe.stack = this.stack.map(block => ({ ...block }));
@@ -59,15 +55,16 @@
 +        }
 +        return line;
 +    }
-+    moveRangeI() {
-         while (this.rangeI < this.ranges.length - 1 && this.absoluteLineStart >= this.ranges[this.rangeI].to) {
-@@ -2096,2 +2126,2 @@
+     moveRangeI() {
+@@ -2095,3 +2131,3 @@ function hasPipe(str, start) {
+ }
 -const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$/;
 +const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?[ \t]*$/;
  class TableParser {
+diff --git a/dist/index.cjs b/dist/index.cjs
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -563,8 +563,13 @@
+@@ -563,3 +563,7 @@ const DefaultBlockParsers = {
          let marks = [], trailing = end != EmptyLine;
 -        while (!end.test(line.text) && cx.nextLine()) {
 +        let table = end == EmptyLine && /^<table(?:[\t \r>]|$)/i.test(line.text.slice(line.pos));
@@ -76,16 +73,13 @@
 +            if (!cx.nextLine())
 +                break;
              if (line.depth < cx.stack.length) {
-                 trailing = false;
-                 break;
+@@ -568,2 +572,4 @@ const DefaultBlockParsers = {
              }
 +            if (tableClosed && line.pos == line.text.length)
 +                break;
              for (let m of line.markers)
-                 marks.push(m);
-@@ -796,2 +796,15 @@
--        lines: while (this.nextLine()) {
-+        lines: while (this.nextLine()) {
+@@ -796,2 +802,15 @@ class BlockContext {
+         lines: while (this.nextLine()) {
 +            let disposition = null;
 +            for (let parser of leaf.parsers) {
 +                let result = parser.beforeLine?.(this, line, leaf, line.depth);
@@ -100,10 +94,8 @@
 +                continue;
 +            }
              if (line.pos == line.text.length)
-@@ -881,4 +894,21 @@
-         return this.scanLine(this.absoluteLineEnd + 1).text;
+@@ -882,2 +901,19 @@ class BlockContext {
      }
--    moveRangeI() {
 +    matchContinuation(lineStart, text) {
 +        let probe = Object.create(this);
 +        probe.stack = this.stack.map(block => ({ ...block }));
@@ -121,17 +113,17 @@
 +        }
 +        return line;
 +    }
-+    moveRangeI() {
-         while (this.rangeI < this.ranges.length - 1 && this.absoluteLineStart >= this.ranges[this.rangeI].to) {
-@@ -2098,2 +2128,2 @@
+     moveRangeI() {
+@@ -2097,3 +2133,3 @@ function hasPipe(str, start) {
+ }
 -const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$/;
 +const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?[ \t]*$/;
  class TableParser {
+diff --git a/dist/index.d.ts b/dist/index.d.ts
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -134,2 +134,10 @@
--    peekLine(): string;
-+    peekLine(): string;
+@@ -134,2 +134,10 @@ declare class BlockContext implements PartialParse {
+     peekLine(): string;
 +    /**
 +    Match an original complete line against the current native quote/list
 +    containers without advancing or changing this parse. lineStart uses the
@@ -141,9 +133,8 @@
 +    */
 +    matchContinuation(lineStart: number, text: string): Line | null;
      private moveRangeI;
-@@ -308,3 +316,12 @@
--interface LeafBlockParser {
-+interface LeafBlockParser {
+@@ -308,2 +316,11 @@ paragraph-style blocks should conform to this interface.
+ interface LeafBlockParser {
 +    /**
 +    Called before blank/endLeaf checks, after native container handlers.
 +    matchedDepth counts the contexts actually matched on this line.
@@ -154,12 +145,11 @@
 +    */
 +    beforeLine?(cx: BlockContext, line: Line, leaf: LeafBlock, matchedDepth: number): "opaque" | "inline" | null;
      /**
-     Update the parser's state for the next line, and optionally
+diff --git a/dist/index.d.cts b/dist/index.d.cts
 --- a/dist/index.d.cts
 +++ b/dist/index.d.cts
-@@ -134,2 +134,10 @@
--    peekLine(): string;
-+    peekLine(): string;
+@@ -134,2 +134,10 @@ declare class BlockContext implements PartialParse {
+     peekLine(): string;
 +    /**
 +    Match an original complete line against the current native quote/list
 +    containers without advancing or changing this parse. lineStart uses the
@@ -169,9 +159,8 @@
 +    */
 +    matchContinuation(lineStart: number, text: string): Line | null;
      private moveRangeI;
-@@ -308,3 +316,12 @@
--interface LeafBlockParser {
-+interface LeafBlockParser {
+@@ -308,2 +316,11 @@ paragraph-style blocks should conform to this interface.
+ interface LeafBlockParser {
 +    /**
 +    Called before blank/endLeaf checks, after native container handlers.
 +    matchedDepth counts the contexts actually matched on this line.
@@ -182,4 +171,3 @@
 +    */
 +    beforeLine?(cx: BlockContext, line: Line, leaf: LeafBlock, matchedDepth: number): "opaque" | "inline" | null;
      /**
-     Update the parser's state for the next line, and optionally

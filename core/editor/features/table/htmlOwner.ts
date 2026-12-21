@@ -2,6 +2,7 @@ import { htmlLanguage } from "@codemirror/lang-html";
 import type { Text } from "@codemirror/state";
 import { IterMode, type Tree } from "@lezer/common";
 import { editorFrontmatter } from "../../../markdown/frontmatter";
+import { documentText } from "../../../markdown/documentText";
 import { createContainerSource } from "../../containerSource";
 import { readHtmlTableSource, type HtmlTableSource } from "./htmlSource";
 import type { TableRange } from "./sourceModel";
@@ -26,7 +27,8 @@ export function findHtmlTableOwners(
   source: Text,
   tree: Tree,
 ): readonly HtmlTableSource[] {
-  const raw = source.toString();
+  const raw = documentText(source);
+  if (!/<table/i.test(raw)) return [];
   const mask: TableRange[] = [],
     protectedRanges: TableRange[] = [],
     openers: TableRange[] = [],

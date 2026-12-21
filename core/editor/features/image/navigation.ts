@@ -329,7 +329,7 @@ export function attachImageWidget(
   index: ImageSourceIndex,
   image: number,
 ): () => void {
-  const cleanups = [imageElement, buttonElement].map((target, i) => {
+  const cleanups = [imageElement, buttonElement].map((target: HTMLElement, i) => {
     const down = (event: MouseEvent) => {
       if (event.target === target)
         controllers.get(view)?.down(event, target, index, image, i === 1);

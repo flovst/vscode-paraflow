@@ -1,6 +1,7 @@
 import { invertedEffects } from "@codemirror/commands";
 import { ensureSyntaxTree } from "@codemirror/language";
 import {
+  Annotation,
   MapMode,
   StateEffect,
   StateField,
@@ -12,6 +13,7 @@ import {
 import { createContainerSource } from "../../containerSource";
 import { externalSyntaxRanges, type MarkdownTree } from "../../markdownContext";
 import type { CreatedListBody } from "./editPlan";
+import { clearCreatedListBodies, listExits, listExitHistory, restoreListExits } from "./exitSpacing";
 import type { SourceRange } from "./model";
 import { markdownColumns } from "./prefix";
 import { indexExternalSyntax, isListNode, listSyntaxItems } from "./syntax";
@@ -195,7 +197,7 @@ export const registerCreatedListBodies = StateEffect.define<
 // The index addresses the immutable start-state array, not a source coordinate.
 export const consumeCreatedListBody = StateEffect.define<number>();
 
-export const clearCreatedListBodies = StateEffect.define<null>();
+export { clearCreatedListBodies };
 
 interface BodyEntry {
   readonly body: CreatedListBody;
@@ -308,8 +310,14 @@ const createdListBodies = StateField.define<BodyState>({
     const nextByLine = new Map(
       mapped.map((entry) => [entry.body.lineFrom, entry]),
     );
-    for (const body of upserts)
-      nextByLine.set(body.lineFrom, { body, tokens: null });
+    for (const body of upserts) {
+      // Deleting the last typed character recreates this row as an empty body.
+      const exited = transaction.state.field(listExits).some((exit) => exit.lineFrom === body.lineFrom);
+      nextByLine.set(body.lineFrom, {
+        body: exited ? { ...body, markerExit: true } : body,
+        tokens: null,
+      });
+    }
     let next = [...nextByLine.values()].filter(({ body }) => {
       const line = transaction.newDoc.lineAt(body.bodyFrom);
       return (
@@ -390,6 +398,8 @@ const createdListBodies = StateField.define<BodyState>({
 });
 
 const sharedState: Extension = [
+  listExits,
+  listExitHistory,
   createdListBodies,
   invertedEffects.of((transaction) => {
     if (!transaction.docChanged) return [];
@@ -403,6 +413,15 @@ const sharedState: Extension = [
 
 export function createStructuredListStateExtension(): Extension {
   return sharedState;
+}
+
+// Native history replays Markdown without CM selection and spacing effects.
+export const listHistoryStep = Annotation.define<boolean>();
+export function listHistoryEffects(state: EditorState) {
+  return [
+    restoreListExits.of(state.field(listExits)),
+    restoreCreatedListBodies.of(state.field(createdListBodies)),
+  ];
 }
 
 export function listCreatedBodies(

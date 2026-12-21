@@ -6,7 +6,12 @@ import {
 } from "@codemirror/state";
 
 export const setHistorySelection = StateEffect.define<EditorSelection>({
-  map: (selection, changes) => selection.map(changes),
+  // Inverse effects describe the pre-edit document. A native history rebase
+  // can target a shorter document after deleting a final list marker.
+  map: (selection, changes) =>
+    selection.ranges.some((range) => range.to > changes.length)
+      ? undefined
+      : selection.map(changes),
 });
 
 // The history changes supply mapped positions and the end of grouped input.

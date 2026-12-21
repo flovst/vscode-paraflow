@@ -17,7 +17,7 @@ export interface CreatedListBody {
   readonly bodyFrom: number;
   readonly ownerFrom: number;
   readonly kind: "continuation" | "additional";
-  readonly preserveMarkerRhythm?: true;
+  readonly markerExit?: true;
 }
 
 export interface ListEditPlan {

@@ -5,10 +5,12 @@ import {
 } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { quoteContext } from "./context";
+import { plainBlockChange } from "../../plainBlockChange";
 import { quoteParagraphRuns } from "./paragraphs";
 import { containerPresentation } from "../../containerPresentation";
 import { calloutSourceIndex } from "../callout/sourceModel";
 import { listContext } from "../structuredList/context";
+import { canMapListDecorations } from "../structuredList/presentation";
 import { createContainerSource } from "../../containerSource";
 import {
   mathPresentation,
@@ -71,7 +73,7 @@ export function quotePresentationLookup(
 
 function decorations(state: EditorState): DecorationSet {
   const context = quoteContext(state);
-  if (!context) return Decoration.none;
+  if (!context?.model.quotes.length) return Decoration.none;
   const { model } = context;
   const depths = new Map<number, number>();
   const listRows = listContext(state)?.rows ?? [];
@@ -201,6 +203,10 @@ function decorations(state: EditorState): DecorationSet {
 const presentation = StateField.define<DecorationSet>({
   create: decorations,
   update(value, transaction) {
+    if (plainBlockChange(transaction) && canMapListDecorations(transaction) &&
+        quoteContext(transaction.startState)?.createdBodies.length === 0 &&
+        quoteContext(transaction.state)?.createdBodies.length === 0)
+      return value.map(transaction.changes);
     return (transaction.state.facet(tablePresentationEnabled) &&
       listFoldAnchors(transaction.startState) !==
         listFoldAnchors(transaction.state)) ||

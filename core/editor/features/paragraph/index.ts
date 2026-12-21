@@ -17,6 +17,8 @@ import { keymap, type EditorView } from "@codemirror/view";
 
 import { htmlSourceModel } from "../../htmlSourceContext";
 import { isMermaidLanguage } from "../../mermaidPreview";
+import { documentText } from "../../../markdown/documentText";
+import { plainBlockChange } from "../../plainBlockChange";
 import {
   partitionParagraphRun,
   type ParagraphRun,
@@ -47,7 +49,7 @@ import {
 export type ParagraphEnterOperation = "enter" | "shift-enter";
 
 export const registerEmptyBody = StateEffect.define<number>();
-const restoreEmptyBodies = StateEffect.define<readonly number[]>({
+export const restoreEmptyBodies = StateEffect.define<readonly number[]>({
   map: (anchors, changes) =>
     anchors.flatMap((anchor) => {
       // Inverted empty-row metadata can describe the pre-deletion document.
@@ -148,10 +150,10 @@ export function restoreParagraphSelection(
   return [registerEmptyBody.of(head)];
 }
 
-function externalOwnsPosition(
-  ranges: readonly { from: number; to: number }[],
+export function firstEndingAtOrAfter(
+  ranges: readonly { to: number }[],
   position: number,
-): boolean {
+): number {
   let low = 0,
     high = ranges.length;
   while (low < high) {
@@ -159,7 +161,15 @@ function externalOwnsPosition(
     if (ranges[middle].to < position) low = middle + 1;
     else high = middle;
   }
-  return low < ranges.length && ranges[low].from <= position;
+  return low;
+}
+
+function externalOwnsPosition(
+  ranges: readonly { from: number; to: number }[],
+  position: number,
+): boolean {
+  const index = firstEndingAtOrAfter(ranges, position);
+  return index < ranges.length && ranges[index].from <= position;
 }
 
 export function rawHtmlOwnedPositions(
@@ -607,11 +617,21 @@ function paragraphRunAtDocumentGap(
         after.name !== "FootnoteDefinition")
     )
       return false;
+    // An empty list exit can leave a longer gap between a fence and the
+    // next block. Keep its editable row separate from the code body.
+    if (
+      before.name === "FencedCode" &&
+      (listBlock.test(after.name) || after.name === "Blockquote" ||
+        structuralSeparator(state, tree, before, after, true))
+    )
+      return true;
     // Exiting a list between two list blocks serializes one body paragraph as
     // four newlines. Apply the same rhythm to the entire run, not only a
     // single separator, so its two layout edges cannot accept a caret.
-    if (listBlock.test(after.name) &&
-        (listBlock.test(before.name) || textBoundary(state, before) || before.name === "Blockquote"))
+    if (
+      listBlock.test(after.name) &&
+      (listBlock.test(before.name) || textBoundary(state, before) || before.name === "Blockquote")
+    )
       return true;
     if ((listBlock.test(before.name) || before.name === "Blockquote") && ordinaryParagraph(state, after)) return true;
     if (to - from === 2)
@@ -659,7 +679,7 @@ function calculateParagraphRuns(state: EditorState): readonly ParagraphRun[] {
       })!,
     ];
   const runs: ParagraphRun[] = [];
-  const positions = [...state.doc.toString().matchAll(/\n+/g)]
+  const positions = [...documentText(state.doc).matchAll(/\n+/g)]
     .filter(
       (match) =>
         match.index === 0 ||
@@ -689,15 +709,38 @@ function calculateParagraphRuns(state: EditorState): readonly ParagraphRun[] {
   return runs;
 }
 
+function shiftRuns(runs: readonly ParagraphRun[], from: number, delta: number) {
+  if (!delta || !runs.length || runs[runs.length - 1].to < from) return runs;
+  const result = runs.slice();
+  for (let i = firstEndingAtOrAfter(runs, from); i < runs.length; i++) {
+    const run = runs[i];
+    result[i] = {
+      kind: run.kind, from: run.from + delta, to: run.to + delta,
+      editableAnchors: run.editableAnchors.map(at => at + delta),
+      gaps: run.gaps.map(gap => ({ from: gap.from + delta, to: gap.to + delta })),
+      rows: run.rows.map(row => ({ position: row.position + delta, kind: row.kind })),
+    };
+  }
+  return result;
+}
+
+export function paragraphMapping(tr: Transaction) {
+  if (tr.startState.field(emptyBodies).length || tr.state.field(emptyBodies).length)
+    return null;
+  return plainBlockChange(tr);
+}
+
 export const paragraphRunState = StateField.define<readonly ParagraphRun[]>({
   create: calculateParagraphRuns,
-  update: (runs, transaction) =>
-    transaction.docChanged ||
-    transaction.startState.field(emptyBodies) !==
-      transaction.state.field(emptyBodies) ||
-    syntaxTree(transaction.startState) !== syntaxTree(transaction.state)
+  update(runs, transaction) {
+    const change = transaction.docChanged && paragraphMapping(transaction);
+    if (change) return shiftRuns(runs, change.from, change.delta);
+    return transaction.docChanged ||
+      transaction.startState.field(emptyBodies) !== transaction.state.field(emptyBodies) ||
+      syntaxTree(transaction.startState) !== syntaxTree(transaction.state)
       ? calculateParagraphRuns(transaction.state)
-      : runs,
+      : runs;
+  },
 });
 
 export function paragraphRuns(state: EditorState): readonly ParagraphRun[] {

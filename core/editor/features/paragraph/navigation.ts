@@ -1,4 +1,5 @@
 import { isolateHistory } from "@codemirror/commands";
+import { syntaxTree } from "@codemirror/language";
 import {
   EditorSelection,
   Transaction,
@@ -6,7 +7,8 @@ import {
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
-import { paragraphRuns } from ".";
+import { firstEndingAtOrAfter, paragraphRuns } from ".";
+import { ordinaryNodeAt } from "../../markdownContext";
 import { calloutHiddenRanges } from "../callout/folding";
 import { normalizeHeadingCaret } from "../heading/projection";
 import { normalizeMetadataCaret } from "../metadataPresentation";
@@ -63,9 +65,25 @@ export function runParagraphNavigation(
     operation === "right" || operation === "down" || operation === "end";
   const vertical = operation === "up" || operation === "down";
   const homeEnd = operation === "home" || operation === "end";
+  const { head } = selection;
+  if (!extend && !vertical && !homeEnd) {
+    const line = view.state.doc.lineAt(head);
+    if (line.from < head && head < line.to && ordinaryNodeAt(syntaxTree(view.state), head))
+      return false;
+  }
+  const runs = paragraphRuns(view.state);
+  if (!runs.length) return false;
   let target: number | undefined;
   const moved = vertical ? view.moveVertically(selection, forward) : undefined;
-  for (const run of paragraphRuns(view.state)) {
+  // Horizontal movement can cross a hidden prefix at the adjacent boundary.
+  // Vertical movement can also land inside a different folded separator.
+  let adjacent = firstEndingAtOrAfter(runs, forward ? head + 1 : head);
+  if (!forward && (adjacent === runs.length || runs[adjacent].from >= head)) adjacent--;
+  const hit = moved ? firstEndingAtOrAfter(runs, moved.head) : adjacent;
+  const candidates = hit === adjacent ? [adjacent] : forward ? [adjacent, hit] : [hit, adjacent];
+  for (const index of candidates) {
+    const run = runs[index];
+    if (!run) continue;
     const gap = run.gaps.find((range) =>
       moved && range.from < moved.head && moved.head < range.to
         ? forward
@@ -136,12 +154,14 @@ export function runParagraphDelete(
   const position = view.state.selection.main.head;
   const selection = view.state.selection.main;
   const backwards = operation === "backspace";
-  for (const run of paragraphRuns(view.state)) {
-    if (!run.editableAnchors.includes(position)) continue;
+  if (view.state.doc.lineAt(position).length) return false;
+  const runs = paragraphRuns(view.state);
+  const run = runs[firstEndingAtOrAfter(runs, position)];
+  if (run?.editableAnchors.includes(position)) {
     const gap = run.gaps.find((range) =>
       backwards ? range.to === position : range.from === position,
     );
-    if (!gap) continue;
+    if (!gap) return false;
     const changes = view.state.changes({ from: gap.from, to: gap.to });
     const head = changes.mapPos(
       normalizeHeadingCaret(view.state, gap.from, -1),

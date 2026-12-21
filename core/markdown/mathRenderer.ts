@@ -4,6 +4,7 @@ import "katex/contrib/mhchem";
 // This narrow output-tree contract is pinned to KaTeX 0.16.47 by the corpus.
 type KatexMarkup = {
   classes?: string[];
+  text?: string;
   children?: KatexMarkup[];
   toMarkup(): string;
 };
@@ -212,15 +213,55 @@ function nodesWithClass(node: KatexMarkup, name: string): KatexMarkup[] {
   ];
 }
 
-function automaticSlots(tree: KatexMarkup): number {
+export type EquationRow = number | string | null;
+export type MathMacros = NonNullable<KatexOptions["macros"]>;
+interface RenderContext {
+  macros: MathMacros;
+  numbering: "ams" | "all" | "none";
+  rows: EquationRow[];
+  documentMacros: boolean;
+}
+
+function tagText(node: KatexMarkup): string {
+  return node.text ?? node.children?.map(tagText).join("") ?? "";
+}
+
+// Use the same counter classes as KaTeX's AMS rows. Changing an earlier
+// equation then only changes the containing element's CSS counter-reset.
+function numberDisplay(tree: KatexMarkup) {
+  const [mathml, html] = tree.children![0].children!;
+  const semantics = mathml.children![0].children![0];
+  const body = semantics.children![0];
+  semantics.children![0] = {
+    toMarkup: () => '<mtable width="100%"><mtr><mtd width="50%"></mtd><mtd>' +
+      body.toMarkup() + '</mtd><mtd width="50%"></mtd><mtd class="mml-eqn-num"></mtd></mtr></mtable>',
+  };
+  html.children!.push({
+    toMarkup: () => '<span class="tag"><span class="eqn-num"></span></span>',
+  });
+}
+
+function automaticSlots(tree: KatexMarkup, context?: RenderContext): number {
   const slots = nodesWithClass(tree, "mml-eqn-num");
-  const rows = nodesWithClass(tree, "tag").flatMap((tag) => {
+  const tags = nodesWithClass(tree, "tag");
+  const rows = tags.flatMap((tag) => {
     // Array tags have a vlist row for every equation, including suppressed rows.
-    if (!tag.children?.[0].classes?.includes("vlist-t")) return [];
+    if (!tag.children?.[0].classes?.includes("vlist-t")) {
+      context?.rows.push(tagText(tag).replace(/^\((.*)\)$/, "$1"));
+      return [];
+    }
     return tag.children[0].children![0].children![0].children!.map(
       (row) => row.children![1],
     );
   });
+  let count = 0;
+  for (const row of rows) {
+    if (row.classes?.includes("eqn-num")) {
+      context?.rows.push(context.numbering === "none" ? null : ++count);
+    } else {
+      context?.rows.push(tagText(row).replace(/^\((.*)\)$/, "$1") || null);
+    }
+  }
   const numberedRows = rows.filter(
     (row) => row.classes?.includes("eqn-num") || row.children!.length > 0,
   );
@@ -229,7 +270,12 @@ function automaticSlots(tree: KatexMarkup): number {
   }
   // KaTeX shares the same empty MathML tag node between all array rows.
   // Replace only explicit-tag occurrences, never mutate that shared node.
-  const automatic = numberedRows.map((row) => row.classes!.includes("eqn-num"));
+  const automatic = numberedRows.map((row) => {
+    if (!row.classes!.includes("eqn-num")) return false;
+    if (context?.numbering !== "none") return true;
+    row.classes = [];
+    return false;
+  });
   let slotIndex = 0;
   function correctMathml(node: KatexMarkup): void {
     node.children = node.children?.map((child) => {
@@ -292,17 +338,26 @@ function renderError(
 export function renderMath(
   source: string,
   display: boolean,
+  context?: RenderContext,
 ): { html: string; error: string | null; automaticSlots: number } {
   const options: KatexOptions = {
     displayMode: display,
     trust: false,
     strict: "ignore",
     throwOnError: true,
-    macros: {},
+    macros: context?.macros ?? {},
+    globalGroup: context?.documentMacros,
   };
   try {
     const tree = renderTree(source, options);
-    const slots = automaticSlots(tree);
+    let slots = automaticSlots(tree, context);
+    if (display && context?.numbering === "all" && !context.rows.length &&
+        !context.macros["\\@eqnsw"] &&
+        !/\\begin\s*\{(?:align(?:at)?|equation|gather)\*\}/.test(source)) {
+      numberDisplay(tree);
+      context.rows.push(1);
+      slots = 1;
+    }
     return {
       html: tree.toMarkup(),
       error: null,
@@ -312,4 +367,9 @@ export function renderMath(
     if (!(error instanceof katex.ParseError)) throw error;
     return renderError(source, options, error);
   }
+}
+
+/** An invalid definition or label still shows the original, editable TeX. */
+export function mathFailure(source: string, display: boolean, message: string) {
+  return renderError(source, { displayMode: display, trust: false }, new katex.ParseError(message));
 }

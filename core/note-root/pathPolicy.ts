@@ -1,4 +1,6 @@
-import type { ValidationResult } from "../identity/model";
+type ValidationResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; issues: { code: "invalid-type"; field: "relativePath" }[] };
 
 export interface PathPolicy {
   caseSensitive: boolean;

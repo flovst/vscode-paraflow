@@ -31,11 +31,16 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  await vscode.commands.executeCommand('paraflow.live');
  const config = vscode.workspace.getConfiguration('paraflow', uri);
  await config.update('statistics.metric','words',vscode.ConfigurationTarget.Workspace);
- await vscode.commands.executeCommand('paraflow.chooseStatistic');
- const popup=JSON.parse(await api.testStatusMenu(uri.toString(),'characters'));
- assert.equal(popup.count,5); assert.ok(popup.bottom>=0 && popup.bottom<20,'statistics popup is at editor bottom');
- await waitFor(()=>vscode.workspace.getConfiguration('paraflow',uri).get('statistics.metric')==='characters','popup updates existing workspace statistic setting');
- await waitFor(()=>api.modeStatus().statistics.includes(' Characters'),'popup updates displayed statistic');
+ await waitFor(()=>api.modeStatus().uri===uri.toString() && api.modeStatus().statistics.includes(' Words'),'statistics bar reflects workspace metric before opening');
+ const metrics = ['characters','lines','words','characters'];
+ if (process.env.PARAFLOW_MENU_STRESS) metrics.push(...Array(10).fill(['words','lines','characters']).flat());
+ for (const metric of metrics) {
+   await vscode.commands.executeCommand('paraflow.chooseStatistic');
+   const popup=JSON.parse(await api.testStatusMenu(uri.toString(),metric));
+   assert.equal(popup.count,5); assert.ok(popup.bottom>=0 && popup.bottom<20,'statistics popup is at editor bottom');
+   await waitFor(()=>vscode.workspace.getConfiguration('paraflow',uri).get('statistics.metric')===metric,'popup updates existing workspace statistic setting');
+   await waitFor(()=>api.modeStatus().statistics.toLowerCase().endsWith(' '+metric),'popup updates displayed statistic');
+ }
  await config.update('statistics.metric','auto',vscode.ConfigurationTarget.Workspace);
  await vscode.commands.executeCommand('paraflow.chooseMode');
  const modePopup=JSON.parse(await api.testStatusMenu(uri.toString(),'SourceMode'));
@@ -105,8 +110,12 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  assert.equal(api.modeStatus().mode,undefined,'close removes tracked source origin');
  await vscode.commands.executeCommand('vscode.openWith',uri,'paraflow.editor');
  await vscode.commands.executeCommand('paraflow.source');
- const origin=vscode.window.tabGroups.activeTabGroup.activeTab!;
+ const originColumn=vscode.window.tabGroups.activeTabGroup.viewColumn;
  await vscode.window.showTextDocument(doc,{viewColumn:vscode.ViewColumn.Beside,preview:false});
+ // 1.100 can replace the Tab objects when the new group opens.
+ const origin=vscode.window.tabGroups.all.find(g=>g.viewColumn===originColumn)?.tabs.find(t=>
+   t.input instanceof vscode.TabInputCustom && t.input.viewType==='paraflow.editor' && t.input.uri.toString()===uri.toString());
+ assert.ok(origin, 'the original ParaFlow tab remains beside the native source');
  await vscode.window.tabGroups.close(origin);
  assert.equal(api.modeStatus().mode,undefined,'opening an ordinary copy then closing origin never transfers eligibility');
  const other=vscode.Uri.joinPath(root,'mode-other.md');await vscode.workspace.fs.writeFile(other,Buffer.from('Only three words'));

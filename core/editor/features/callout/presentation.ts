@@ -211,7 +211,7 @@ function decorations(
   geometry: HeaderGeometry,
 ): DecorationSet {
   const { index, lists } = geometry;
-  if (!index) return Decoration.none;
+  if (!index?.callouts.length) return Decoration.none;
   const ranges: Range<Decoration>[] = [];
   const hidden = calloutHiddenRanges(state);
   for (const range of hidden)

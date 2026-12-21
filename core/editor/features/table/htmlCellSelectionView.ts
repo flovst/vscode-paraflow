@@ -877,9 +877,16 @@ export function createHtmlCellSelectionView(
   }
   function listen(add: boolean): void {
     const method = add ? "addEventListener" : "removeEventListener";
-    projection.dom[method]("pointerdown", pointerdown);
-    projection.dom[method]("keydown", keydown);
-    projection.dom[method]("keyup", keyup);
+    const cell = projection.dom;
+    if (add) {
+      cell.addEventListener("pointerdown", pointerdown);
+      cell.addEventListener("keydown", keydown);
+      cell.addEventListener("keyup", keyup);
+    } else {
+      cell.removeEventListener("pointerdown", pointerdown);
+      cell.removeEventListener("keydown", keydown);
+      cell.removeEventListener("keyup", keyup);
+    }
     document[method]("pointerup", pointerup);
     document[method]("pointercancel", pointerup);
     document[method]("selectionchange", selectionchange);

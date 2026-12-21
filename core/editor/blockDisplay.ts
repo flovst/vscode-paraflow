@@ -1,5 +1,6 @@
 import { Facet } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { defaultMathPreferences, type MathPreferences } from "../markdown/mathSequence";
 
 export const MATH_SOURCE_PALETTES = [
   "theme",
@@ -10,6 +11,7 @@ export const MATH_SOURCE_PALETTES = [
 ] as const;
 
 export interface EditorBlockDisplaySettings {
+  math: MathPreferences;
   mathSourcePalette: (typeof MATH_SOURCE_PALETTES)[number];
   calloutStyle: "default" | "obsidian";
   detailsHoverBackground: boolean;
@@ -23,6 +25,7 @@ export interface EditorBlockDisplaySettings {
 
 export const DEFAULT_EDITOR_BLOCK_DISPLAY: Readonly<EditorBlockDisplaySettings> =
   {
+    math: defaultMathPreferences,
     mathSourcePalette: "typora",
     calloutStyle: "default",
     detailsHoverBackground: true,

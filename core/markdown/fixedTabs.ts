@@ -3,6 +3,7 @@ import type { MarkdownTree } from "../editor/markdownContext";
 import { editorFrontmatter } from "./frontmatter";
 import { inlineHtmlElementRanges } from "./inlineHtml";
 import { parseWikiLinks } from "../preview/wikiLinks";
+import { documentText } from "./documentText";
 
 export const FIXED_TAB_CLASS = "paraflow-fixed-tab";
 export const FIXED_TAB_STYLE = {
@@ -12,12 +13,23 @@ export const FIXED_TAB_STYLE = {
 } as const;
 export const FIXED_TAB_CSS = `.${FIXED_TAB_CLASS} { display: ${FIXED_TAB_STYLE.display}; white-space: ${FIXED_TAB_STYLE.whiteSpace}; tab-size: ${FIXED_TAB_STYLE.tabSize}; }`;
 
-/** Source-backed tabs only; structure and other inline owners retain their geometry. */
+type TabRanges = readonly { from: number; to: number }[];
+const cachedTabs = new WeakMap<Text, { tree: MarkdownTree; ranges: TabRanges }>();
+
 export function fixedTabRanges(
   source: Text,
   tree: MarkdownTree,
-): readonly { from: number; to: number }[] {
-  const text = source.toString();
+): TabRanges {
+  const cached = cachedTabs.get(source);
+  if (cached?.tree === tree) return cached.ranges;
+  const ranges = scanBodyTabs(source, tree);
+  cachedTabs.set(source, { tree, ranges });
+  return ranges;
+}
+
+/** Source-backed tabs only; structure and other inline owners retain their geometry. */
+function scanBodyTabs(source: Text, tree: MarkdownTree): TabRanges {
+  const text = documentText(source);
   if (!text.includes("\t")) return [];
   const metadata = editorFrontmatter({
     length: source.length,

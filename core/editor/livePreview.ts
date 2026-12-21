@@ -26,7 +26,9 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import { renderMath } from "../markdown/mathRenderer";
-import { buildMathSourceModel, mathBodyText } from "../markdown/mathSource";
+import { documentText } from "../markdown/documentText";
+import { buildMathSourceModel, firstMathEndingAtOrAfter, mathBodyText } from "../markdown/mathSource";
+import { mathRenders, type MathRender } from "./features/math/renders";
 import { editorFrontmatter } from "../markdown/frontmatter";
 import { createMathMarkdownSupport } from "../markdown/mathGrammar";
 import { parseWikiImageEmbed } from "../markdown/wikiImage";
@@ -113,6 +115,7 @@ export type LivePreviewDescriptor =
       to: number;
       source: string;
       display: boolean;
+      render?: MathRender;
     };
 
 type WidgetDescriptor = Exclude<
@@ -349,7 +352,7 @@ function describeState(
   descriptors: LivePreviewDescriptor[];
   activeInlineRanges: LivePreviewRange[];
 } {
-  const source = state.doc.toString();
+  const source = documentText(state.doc);
   const blockDisplay = state.facet(editorBlockDisplay);
   const metadata = editorFrontmatter({
     length: source.length,
@@ -1069,39 +1072,25 @@ export function describeInlinePreview(
   selections: readonly LivePreviewRange[],
   dependencies: LivePreviewDependencies,
 ): LivePreviewDescriptor[] {
-  const source = state.doc.toString();
+  const source = documentText(state.doc);
   const rawHtml = inlineHtmlElementRanges(root, source);
   const images = nestedRanges(root, new Set(["Image"]));
   const math = markdownMathModel(state, tree);
-  return [
-    ...describeState(
-      state,
-      tree,
-      { visibleRanges: [root], selections },
-      dependencies,
-      undefined,
-      root,
-    ).descriptors,
-    ...math.expressions.flatMap((expression, index): MathDescriptor[] =>
-      expression.syntax.from >= root.from &&
-      expression.syntax.to <= root.to &&
-      !isActive(expression.syntax.from, expression.syntax.to, selections) &&
-      ![...rawHtml, ...images].some(
-        (range) =>
-          range.from <= expression.syntax.from &&
-          expression.syntax.to <= range.to,
-      )
-        ? [
-            {
-              kind: "math",
-              ...expression.syntax,
-              source: mathBodyText(math, index),
-              display: expression.display,
-            },
-          ]
-        : [],
-    ),
-  ].sort((left, right) => left.from - right.from || left.to - right.to);
+  const { descriptors } = describeState(
+    state, tree, { visibleRanges: [root], selections }, dependencies, undefined, root,
+  );
+  for (let i = firstMathEndingAtOrAfter(math, root.from); i < math.expressions.length; i++) {
+    const { syntax, display } = math.expressions[i];
+    if (syntax.from >= root.to) break;
+    if (
+      syntax.from < root.from || syntax.to > root.to ||
+      isActive(syntax.from, syntax.to, selections) ||
+      [...rawHtml, ...images].some(range => range.from <= syntax.from && syntax.to <= range.to)
+    ) continue;
+    const render = mathRenders(state, math)[i];
+    descriptors.push({ kind: "math", ...syntax, source: render.source, display, render });
+  }
+  return descriptors.sort((left, right) => left.from - right.from || left.to - right.to);
 }
 
 export function describeLivePreview(
@@ -1111,7 +1100,7 @@ export function describeLivePreview(
 ): LivePreviewDescriptor[] {
   const state = EditorState.create({ doc: source });
   const tree = createMathMarkdownSupport().language.parser.parse(
-    state.doc.toString(),
+    documentText(state.doc),
   );
   return describeState(state, tree, options, dependencies).descriptors;
 }
@@ -1165,6 +1154,7 @@ class LivePreviewWidget extends WidgetType {
       case "math":
         return (
           right.kind === "math" &&
+          left.render === right.render &&
           left.source === right.source &&
           left.display === right.display
         );
@@ -1222,7 +1212,7 @@ export function createLivePreviewDOM(
       break;
     }
     case "math":
-      container.innerHTML = renderMath(
+      container.innerHTML = descriptor.render?.html ?? renderMath(
         descriptor.source,
         descriptor.display,
       ).html;

@@ -2,6 +2,7 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import type { EditorState, Text } from "@codemirror/state";
 import { createContainerSource } from "./containerSource";
 import { editorFrontmatter } from "../markdown/frontmatter";
+import { documentText } from "../markdown/documentText";
 import { calloutCandidate } from "../markdown/calloutHeader";
 import {
   buildFootnoteSourceIndex,
@@ -9,6 +10,7 @@ import {
 } from "../markdown/footnoteSource";
 import {
   buildMathSourceModel,
+  rebaseMathSource,
   type MathSourceModel,
   type MathRange,
 } from "../markdown/mathSource";
@@ -80,7 +82,9 @@ export function markdownFootnoteIndex(
   if (!indices) footnoteIndices.set(state.doc, (indices = new WeakMap()));
   const cached = indices.get(tree);
   if (cached) return cached;
-  const index = buildFootnoteSourceIndex(state.doc, tree);
+  const index = documentText(state.doc).includes("[^")
+    ? buildFootnoteSourceIndex(state.doc, tree)
+    : { source: state.doc, tree, definitions: [], references: [] };
   indices.set(tree, index);
   return index;
 }
@@ -89,11 +93,22 @@ export function markdownFootnoteIndex(
 export function markdownMathModel(
   state: EditorState,
   tree: MarkdownTree,
+  reuse?: { previous: MathSourceModel; from: number; delta: number },
 ): MathSourceModel {
   let models = mathModels.get(state.doc);
   if (!models) mathModels.set(state.doc, (models = new WeakMap()));
   const cached = models.get(tree);
   if (cached) return cached;
+  if (reuse) {
+    const model = rebaseMathSource(reuse.previous, state.doc, tree, reuse);
+    models.set(tree, model);
+    return model;
+  }
+  if (!documentText(state.doc).includes("$")) {
+    const model = { source: state.doc, expressions: [], continuationPrefix: () => "" };
+    models.set(tree, model);
+    return model;
+  }
   const literal: MathRange[] = [];
   const metadata = documentFrontmatter(state.doc);
   if (metadata) literal.push(metadata);
@@ -134,6 +149,11 @@ export function externalSyntaxRanges(
   const ranges: Array<{ from: number; to: number }> = [];
   const metadata = documentFrontmatter(state.doc, limit);
   if (metadata) ranges.push({ from: 0, to: metadata.to });
+  const text = documentText(state.doc);
+  if (!text.includes("$$") && !text.includes("[^")) {
+    complete?.set(tree, ranges);
+    return ranges;
+  }
   const containers = createContainerSource(state.doc, tree, limit);
   tree.iterate({
     to: limit,

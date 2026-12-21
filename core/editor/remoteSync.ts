@@ -1,4 +1,4 @@
-import type { SourceChange } from "./sourceBuffer";
+import type { SourceChange } from "./session";
 
 /** A disk replacement has no transaction ranges; retain its unchanged edges. */
 export function remoteReplacementChanges(

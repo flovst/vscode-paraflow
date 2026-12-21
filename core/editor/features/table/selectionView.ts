@@ -124,9 +124,12 @@ export function createTableSelectionView(
   dom.addEventListener("focusout", focusout);
   document.addEventListener("pointerup", pointerup);
   document.addEventListener("pointercancel", pointerup);
+  let painted: TableGridSelection | null | undefined;
   return {
     refresh() {
       const selection = ownSelection();
+      if (selection === painted) return;
+      painted = selection;
       const bounds = selection ? tableGridBounds(view.state)! : null;
       dom.toggleAttribute("data-grid-selection", selection !== null);
       slots.forEach((row, rowIndex) =>

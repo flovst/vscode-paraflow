@@ -1,5 +1,66 @@
 import type { EditorBinding } from './core-types';
 import type { TestResult } from '../shared/sync';
+import { testReadingLink } from './test-links';
+import { testTyping } from './test-typing';
+
+async function measureMathTooltip(editor: HTMLElement, binding: EditorBinding) {
+  await binding.focus();
+  await document.fonts.ready;
+  // CodeMirror measures the source, dispatches the tooltip, then positions it in a new measure cycle.
+  for (let i = 0; i < 3; i++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+  const cm = editor.querySelector('.paraflow-mode-surface:not([hidden]) .cm-editor')!;
+  const tip = cm.querySelector<HTMLElement>('.paraflow-math-tooltip');
+  if (!tip) return null;
+  const box = tip.getBoundingClientRect(), view = cm.getBoundingClientRect();
+  const scroll = cm.querySelector('.cm-scroller')!.getBoundingClientRect();
+  return {
+    source: tip.dataset.mathSource,
+    revealed: [...cm.querySelectorAll('.paraflow-math-source-text')].map(el => el.textContent).join(''),
+    rendered: tip.querySelector('.katex-html')?.textContent,
+    errors: tip.querySelectorAll('.paraflow-math-error').length,
+    visible: getComputedStyle(tip).visibility === 'visible' && box.width > 0 && box.height > 0,
+    bounds: [box.left, box.top, box.right, box.bottom],
+    viewport: [Math.max(0, view.left, scroll.left), Math.max(0, view.top, scroll.top),
+      Math.min(innerWidth, view.right, scroll.right), Math.min(innerHeight, view.bottom, scroll.bottom)],
+  };
+}
+
+async function measureMath(editor: HTMLElement, binding: EditorBinding, focus?: number) {
+  const surface = editor.querySelector<HTMLElement>('.paraflow-mode-surface:not([hidden])')!;
+  const table = surface.querySelector('table')!;
+  const cells = () => [...table.tBodies[0].rows[0].cells];
+  if (focus !== undefined) {
+    await document.fonts.ready;
+    const other = cells()[2].querySelector('.katex');
+    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const geometry = () => {
+      const row = table.tBodies[0].rows[0];
+      const below = [...surface.querySelectorAll('.cm-line')].find(line => line.textContent === 'AfterTable')!;
+      return [...cells().map(cell => cell.getBoundingClientRect().width),
+        row.getBoundingClientRect().height, below.getBoundingClientRect().top];
+    };
+    const before = geometry();
+    binding.restoreEditingSelection({ anchor: focus, head: focus });
+    await binding.focus();
+    await frame();
+    const first = geometry();
+    for (let i = 0; i < 4; i++) await frame();
+    return { before, first, settled: geometry(), retained: !!other && cells()[2].querySelector('.katex') === other,
+      focused: cells()[0].contains(document.activeElement), revealed: cells()[0].textContent,
+      selection: binding.viewState().selection };
+  }
+  const vector = cells()[0].querySelector('.katex-html');
+  return {
+    reading: !!surface.querySelector('.paraflow-reading'),
+    theme: document.body.dataset.contentTheme,
+    color: vector && getComputedStyle(vector).color,
+    numbers: surface.querySelectorAll('.eqn-num').length,
+    references: [...surface.querySelectorAll('.katex-mathml mtext')].map(node => node.textContent),
+    bold: surface.querySelectorAll('mi[mathvariant="bold"]').length,
+    workspace: cells()[2].querySelector('mi')?.textContent,
+    errors: surface.querySelectorAll('.paraflow-math-error').length,
+  };
+}
 
 export function createTestDriver(editor: HTMLElement, source: () => string,
   settled: () => Promise<boolean>, flushInput: () => Promise<boolean | undefined>, send: (result: TestResult) => void) {
@@ -26,10 +87,14 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
       if (typeof m.ui.position === 'number') binding.restoreViewState({ selection: { anchor: m.ui.position, head: m.ui.selectionEnd ?? m.ui.position } });
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       let result: unknown;
-      if (m.ui.settings) {
+      if (m.ui.link) result = await testReadingLink(editor, m.ui.link);
+      else if (m.ui.typing) result = await testTyping(editor, binding, settled, m.ui.typing);
+      else if (m.ui.math?.tooltip) result = await measureMathTooltip(editor, binding);
+      else if (m.ui.math) result = await measureMath(editor, binding, m.ui.math.focus);
+      else if (m.ui.settings) {
         const cm = editor.querySelector<HTMLElement>('.cm-editor')!;
         const content = editor.querySelector<HTMLElement>('.cm-content')!;
-        result = {font:getComputedStyle(cm).fontSize, wrap:document.body.dataset.wrapCells,
+        result = {theme:document.body.dataset.contentTheme, font:getComputedStyle(cm).fontSize, wrap:document.body.dataset.wrapCells,
           active:!!content.querySelector('.cm-activeLine'), numbers:!!cm.querySelector('.cm-lineNumbers'),
           marker: document.body.dataset.marker, selection:binding.viewState().selection, length:source().length,
           memory:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};
@@ -76,7 +141,7 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
           }
           target.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,button:0,pointerId:1,bubbles:true,cancelable:true}));
         }
-        if (m.ui.key) document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: m.ui.key, shiftKey:!!m.ui.shift, keyCode: ({Enter:13,Backspace:8,Home:36,End:35,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40} as Record<string,number>)[m.ui.key], bubbles:true, cancelable:true }));
+        if (m.ui.key) document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: m.ui.key, shiftKey:!!m.ui.shift, keyCode: ({Enter:13,Tab:9,Backspace:8,Home:36,End:35,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40} as Record<string,number>)[m.ui.key], bubbles:true, cancelable:true }));
         if (m.ui.input !== undefined) {
           if (document.activeElement?.matches('.paraflow-document-tail-input, .paraflow-table-cell-input, .paraflow-table-cell-content')) document.activeElement.dispatchEvent(new InputEvent('beforeinput',{inputType:'insertText',data:m.ui.input,bubbles:true,cancelable:true}));
           else if (document.activeElement?.dispatchEvent(new InputEvent('beforeinput',{inputType:'insertText',data:m.ui.input,bubbles:true,cancelable:true})))
@@ -120,7 +185,8 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
           bottom: menu ? editor.getBoundingClientRect().bottom - menu.getBoundingClientRect().bottom : null };
         if (typeof m.ui.menuItem === 'string') {
           const button = [...(menu?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(el => el.dataset.item === m.ui.menuItem);
-          if (!button) throw Error('Menu item not present'); button.click();
+            if (!button) throw Error('Missing menu item ' + m.ui.menuItem + ' in ' + (menu?.dataset.kind ?? 'closed menu') + ', focus=' + document.hasFocus());
+            button.click();
         }
       }
       send({ type: 'testResult', id: m.id, text: JSON.stringify(result) }); return;

@@ -19,6 +19,8 @@ import {
 
 import {
   bodyParagraphs,
+  paragraphMapping,
+  firstEndingAtOrAfter,
   paragraphRuns,
   paragraphRunState,
   structuralBoundaryGaps,
@@ -42,13 +44,14 @@ import {
 
 const presentation = StateField.define<DecorationSet>({
   create: (state) => decorations(state),
-  update: (value, transaction) =>
-    transaction.startState.field(paragraphRunState, false) !==
-      transaction.state.field(paragraphRunState) ||
-    hidesWholeFrontmatter(transaction.startState) !==
-      hidesWholeFrontmatter(transaction.state)
-      ? decorations(transaction.state)
-      : value,
+  update(value, transaction) {
+    if (hidesWholeFrontmatter(transaction.startState) !== hidesWholeFrontmatter(transaction.state))
+      return decorations(transaction.state);
+    if (transaction.docChanged && paragraphMapping(transaction))
+      return value.map(transaction.changes);
+    return transaction.startState.field(paragraphRunState, false) ===
+      transaction.state.field(paragraphRunState) ? value : decorations(transaction.state);
+  },
   provide: (field) => EditorView.decorations.from(field),
 });
 
@@ -123,7 +126,9 @@ function normalizedParagraphCaret(
 ): number {
   // Switching modes retains the source selection until Live Preview receives input.
   if (explicitSelection) head = normalizeMetadataCaret(state, head, direction);
-  for (const run of paragraphRuns(state)) {
+  const runs = paragraphRuns(state);
+  const run = runs[firstEndingAtOrAfter(runs, head)];
+  if (run && run.from <= head) {
     if (
       run.kind === "leading" &&
       run.to - run.from === 1 &&
@@ -132,7 +137,7 @@ function normalizedParagraphCaret(
     )
       return paragraphGapBoundary(state, run.to, 1);
     const gap = run.gaps.find((item) => item.from < head && head < item.to);
-    if (!gap) continue;
+    if (!gap) return head;
     const forward = direction
       ? direction > 0
       : head - gap.from >= gap.to - head;

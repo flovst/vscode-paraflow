@@ -1,5 +1,4 @@
 import { decodeString } from "micromark-util-decode-string";
-import type { NoteRecord } from "../identity/model";
 import type { Root as MdastRoot } from "mdast";
 import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
@@ -381,7 +380,7 @@ function withHeading<T extends WikiResolution>(
 }
 
 export function createWikiIndex(
-  records: readonly Pick<NoteRecord, "noteId" | "relativePath" | "state">[],
+  records: readonly { noteId: string; relativePath: string; state: string }[],
   policy: PathPolicy,
 ): WikiIndex {
   const pathIndex = new Map<string, WikiCandidate[]>();

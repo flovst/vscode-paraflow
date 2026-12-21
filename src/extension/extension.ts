@@ -1,4 +1,5 @@
 import { readSettings } from './settings';
+import { MathPreambles } from './math-preamble';
 import { openMarkdown } from './external';
 import { ModeStatus } from './mode-status';
 import * as vscode from 'vscode';
@@ -34,8 +35,9 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 class ParaFlowProvider implements vscode.CustomTextEditorProvider {
-  readonly status = new Map<vscode.WebviewPanel, { uri: string; mounted: boolean; errors: string[] }>();
+  readonly status = new Map<vscode.WebviewPanel, { uri: string; mounted: boolean; errors: string[]; pendingFragment: string }>();
   readonly modes: ModeStatus;
+  private readonly preambles: MathPreambles;
   private queues = new Map<string, Promise<void>>();
   private origins = new Map<string, { id: string; panel: vscode.WebviewPanel; expected: string }>();
   private positions = new Map<vscode.WebviewPanel, { text: string; tooltip: string }>();
@@ -92,6 +94,13 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
   }
   constructor(private context: vscode.ExtensionContext) {
     this.modes = new ModeStatus(context, () => this.refreshStatus());
+    this.preambles = new MathPreambles(vscode, folder => {
+      for (const [panel, { document }] of this.modes.panels) {
+        if (!folder || vscode.workspace.getWorkspaceFolder(document.uri)?.uri.toString() === folder)
+          this.sendSettings(panel, document);
+      }
+    });
+    this.preambles.register(context, () => this.modes.active()?.document.uri);
     this.statusBar.name = 'ParaFlow 选区';
     context.subscriptions.push(this.statusBar);
     context.subscriptions.push(vscode.commands.registerCommand('paraflow.recoverInput', async () => {
@@ -125,6 +134,11 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         } else await panel.webview.postMessage(command === 'find' ? { type: 'find' } : { type: 'invoke', command });
       }));
     }
+  }
+  private sendSettings(panel: vscode.WebviewPanel, document: vscode.TextDocument) {
+    const message = readSettings(this.context.extension, document);
+    message.settings['math.preamble'] = message.settings['math.documentMacros'] === false ? '' : this.preambles.source(document.uri);
+    void panel.webview.postMessage(message);
   }
   private refreshStatus() {
     const panel = [...this.status.keys()].find(panel => panel.active);
@@ -160,7 +174,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       if (!recoveryFailed) void vscode.window.showErrorMessage(`ParaFlow 未完成输入副本保存失败，请先完成输入并保存：${String(error)}`);
       recoveryFailed = true;
     };
-    const state = { uri: key, mounted: false, errors: [] as string[] };
+    const state = { uri: key, mounted: false, errors: [] as string[], pendingFragment: document.uri.fragment };
     this.status.set(panel, state);
     const modeState = this.modes.register(panel, document);
     const viewListener = panel.onDidChangeViewState(() => {
@@ -193,7 +207,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         if (m.error) waiter?.reject(Error(m.error)); else waiter?.resolve(m.text);
         return;
       }
-      if (m.type === 'ready') { void webview.postMessage(readSettings(this.context.extension, document)); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
+      if (m.type === 'ready') { this.sendSettings(panel, document); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
       if (m.type === 'statusMenuAction') { void this.modes.acceptMenu(panel, m).catch(error => vscode.window.showErrorMessage(String(error))); return; }
       if (m.type === 'contentFocus') { this.modes.update(panel, { contentFocus: m.focused === true }); return; }
       if (m.type === 'modeRejected') {
@@ -204,7 +218,16 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         if (m.mode === 'SourceMode' || m.mode === 'LivePreview' || m.mode === 'ReadingView') this.modes.update(panel, { mode: m.mode, view: m.view, selectedText: undefined });
         return;
       }
-      if (m.type === 'mounted') { state.mounted = true; this.modes.update(panel, { mounted: true }); if (panel.active) { panel.reveal(panel.viewColumn, false); void webview.postMessage({ type: 'focus' }); } return; }
+      if (m.type === 'mounted') {
+        state.mounted = true;
+        this.modes.update(panel, { mounted: true });
+        if (panel.active) void webview.postMessage({ type: 'focus' });
+        if (state.pendingFragment) {
+          void webview.postMessage({ type: 'navigateFragment', fragment: state.pendingFragment });
+          state.pendingFragment = '';
+        }
+        return;
+      }
       if (m.type === 'menu' && typeof m.id === 'string' && Array.isArray(m.items) && m.items.length <= 500) {
         if (modeState.mode === 'ReadingView' || !panel.active || !m.items.every(item => item && typeof item.id === 'string' && typeof item.label === 'string')) return;
         void (async () => {
@@ -293,9 +316,14 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
           const root = this.context.storageUri ?? this.context.globalStorageUri;
           const directory = vscode.Uri.joinPath(root, 'recovered-drafts');
           await vscode.workspace.fs.createDirectory(directory);
-          const uri = vscode.Uri.joinPath(directory, `draft-${Date.now()}-${randomBytes(4).toString('hex')}.md`);
+          // Older hosts can resolve a diff with two .md paths to the custom
+          // editor. A text draft keeps the comparison in the native diff.
+          const suffix = m.compare ? '.md.txt' : '.md';
+          const uri = vscode.Uri.joinPath(directory, `draft-${Date.now()}-${randomBytes(4).toString('hex')}${suffix}`);
           await vscode.workspace.fs.writeFile(uri, Buffer.from(m.text, 'utf8'));
-          if (m.compare) await vscode.commands.executeCommand('vscode.diff', document.uri, uri, 'ParaFlow · 当前文件 ↔ 保全草稿', { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
+          if (m.compare) await vscode.commands.executeCommand('vscode.diff', document.uri, uri,
+            vscode.env.language.startsWith('zh') ? 'ParaFlow · 当前文件 ↔ 保全草稿' : 'ParaFlow · Current file ↔ Preserved draft',
+            { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
           else await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
           await webview.postMessage({ type: 'recovered', id: m.id });
         })().catch(error => void vscode.window.showErrorMessage(`ParaFlow 草稿恢复失败：${String(error)}`));
@@ -309,7 +337,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
     });
     const appearance = vscode.workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('paraflow', document) || event.affectsConfiguration('editor.tabSize', document))
-        void webview.postMessage(readSettings(this.context.extension, document));
+        this.sendSettings(panel, document);
     });
     panel.onDidDispose(() => {
       appearance.dispose();
@@ -328,6 +356,17 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
     if (/^[a-z][a-z\d+.-]*:/i.test(href)) throw new Error('This link scheme is not supported.');
     const [relative, fragment] = href.split('#', 2);
     const uri = relative ? vscode.Uri.joinPath(base, '..', decodeURIComponent(relative)) : base;
-    await vscode.commands.executeCommand('vscode.open', uri.with({ fragment: fragment ?? '' }));
+    const anchor = decodeURIComponent(fragment ?? '');
+    // A fragment identifies a position, not a second copy of an open document.
+    const key = uri.with({ fragment: '' }).toString();
+    for (const [panel, { document }] of this.modes.panels) {
+      if (document.uri.with({ fragment: '' }).toString() !== key) continue;
+      panel.reveal(panel.viewColumn, false);
+      const state = this.status.get(panel)!;
+      if (!state.mounted) state.pendingFragment = anchor;
+      else if (anchor) await panel.webview.postMessage({ type: 'navigateFragment', fragment: anchor });
+      return;
+    }
+    await vscode.commands.executeCommand('vscode.open', uri.with({ fragment: anchor }));
   }
 }

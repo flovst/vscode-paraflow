@@ -1,8 +1,9 @@
 import { ensureSyntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import type { MarkdownNode } from "../../markdownContext";
-import { paragraphCreatedBodies } from "../paragraph";
+import { firstEndingAtOrAfter, paragraphCreatedBodies, paragraphRuns } from "../paragraph";
 import { listBodyRowAt, listContext } from "../structuredList/context";
+import { exitDeletion } from "../structuredList/exitSpacing";
 import { quoteBodyRowAt, quoteContext } from "../quote/context";
 import { codeContext } from "./context";
 import { codeDraftAt } from "./draft";
@@ -93,6 +94,15 @@ export function codeNavigationEntries(
   };
   visit(tree.topNode);
   const empty = new Set(paragraphCreatedBodies(state));
+  // After reopening, document gaps have static paragraph anchors only.
+  const runs = paragraphRuns(state);
+  for (const block of model.blocks) {
+    if (!block.closing) continue;
+    const from = block.closing.line.to;
+    const run = runs[firstEndingAtOrAfter(runs, from + 1)];
+    if (run?.kind === "middle" && run.from === from)
+      for (const anchor of run.editableAnchors) empty.add(anchor);
+  }
   for (const record of lists?.createdBodies ?? []) empty.add(record.bodyFrom);
   for (const row of lists?.rows ?? [])
     if (row.kind === "marker" && row.body.from === row.body.to)
@@ -118,6 +128,11 @@ export function planCodeGapBackspace(
 ): CodeEditPlan | null {
   const model = codeContext(state);
   if (!model) return null;
+  // An empty list marker has its own Backspace action, even after a fence.
+  const lists = listContext(state);
+  const row = lists && listBodyRowAt(lists, position);
+  if (row?.kind === "marker" && row.body.from === position && row.body.to === position)
+    return null;
   const entries = codeNavigationEntries(state);
   const after = entries.findIndex(
     (entry) => entry.code === null && entry.bodyFrom === position,
@@ -126,6 +141,10 @@ export function planCodeGapBackspace(
   if (!previous || previous.code === null) return null;
   const block = model.blocks[previous.code];
   if (!block.closing) return null;
+  if (row?.kind === "additional" && row.body.from === position && row.body.to === position) {
+    const change = exitDeletion(state, row.line.from);
+    if (change) return finishCodePlan([change], previous.bodyTo!);
+  }
   const line = state.doc.lineAt(position);
   const closing = state.doc.lineAt(block.closing.line.to);
   const changes =

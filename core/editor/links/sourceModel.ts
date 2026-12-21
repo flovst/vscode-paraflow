@@ -1,4 +1,5 @@
 import type { Text } from "@codemirror/state";
+import { documentText } from "../../markdown/documentText";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import { decodeString } from "micromark-util-decode-string";
 import { editorFrontmatter } from "../../markdown/frontmatter";
@@ -110,7 +111,7 @@ export function buildSourceLinkIndex(doc: Text, tree: Tree): SourceLinkIndex {
   const cached = indices.get(doc);
   if (cached?.tree === tree) return cached;
 
-  const source = doc.toString();
+  const source = documentText(doc);
   const metadata = editorFrontmatter({
     length: doc.length,
     read: (from, to) => doc.sliceString(from, to),

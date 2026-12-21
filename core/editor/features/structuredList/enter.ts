@@ -431,6 +431,7 @@ function emptyItemPlan(
             bodyFrom: caret,
             ownerFrom: owner,
             kind: "additional",
+            markerExit: true,
           },
         ];
   const quote = item.containerPath.at(-1);

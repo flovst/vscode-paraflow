@@ -2,23 +2,47 @@
 
 [文档索引](../../README.zh.md) · [English](../EN/math.en.md)
 
-ParaFlow 提供行内公式实时预览与类似 Typora 的数学公式块编辑，内置完整 KaTeX 样式与离线字体，无需联网即可渲染。
+ParaFlow 使用内置 KaTeX 样式和字体离线渲染行内公式与公式块。颜色和字号跟随[正文主题](themes.zh.md)。
 
 ## 使用
 
 <video src="../assets/videos/math/edit-math.mp4" controls=""></video>
 
-在 LivePreview 中编辑数学公式：
-
-- **行内公式（`$...$`）**：平时直接渲染为排版公式；点击或将光标移入公式时展开源码并同步显示公式预览，光标离开后自动收起源码。
-- **公式块（`$$...$$`）**：渲染时隐藏首尾 `$$` 边界标记，避免日常修改内容时误删定界符；点击进入块内即可编辑多行 LaTeX 源码，离开后恢复居中公式排版。需要改动 `$$` 边界本身时，可按 `Ctrl + /` 在 SourceMode 中修改。
-
-在阅读视图（ReadingView，`Ctrl + E`）中，所有公式保持只读渲染，并支持通过 `Ctrl + F` 按底层 LaTeX 源码全文检索定位。
+在实时预览中，将光标移入 `$...$` 或单击 `$$...$$` 公式块即可编辑 LaTeX 源码。按 `Ctrl+/` 切换到源码视图可修改定界符。在阅读视图（`Ctrl+E`）中，按 `Ctrl+F` 可检索公式源码。
 
 ## 设置
 
-公式颜色与字号自动适配当前[正文主题](themes.zh.md)（包括浅色与深色主题下的源码编辑对比度），无需额外配置即可开箱使用。
+在 VS Code 设置中搜索 `@ext:flovst.paraflow`，选择**公式**分组。
 
-## 示例
+| 设置 | 默认值 | 作用 |
+| --- | --- | --- |
+| `paraflow.math.extendedCommands` | `true` | 启用扩展简写，例如用 `\Q` 表示 `\mathbb{Q}`。 |
+| `paraflow.math.documentMacros` | `true` | 允许同一文档的后续公式使用前面定义的宏，也会加载受信任工作区中的宏文件。 |
+| `paraflow.math.numbering` | `ams` | `ams` 为 `equation`、`align` 等环境编号。`all` 将普通公式块也纳入编号范围，`none` 只保留手动标签。 |
+| `paraflow.math.references` | `false` | 用 `\ref` 和 `\eqref` 引用同一文档中由 `\label` 标记的公式，支持引用后文的公式。 |
 
-在 [Markdown 语法展示](../examples/showcase.zh.md) 的“公式”一节中查看并编辑欧拉公式、定积分与矩阵/注意力公式块示例。
+## 引用带编号的公式
+
+开启 `paraflow.math.references`，其他设置保留默认值。在新的 Markdown 文件中试用下面的示例。
+
+```markdown
+设 $\newcommand{\vect}[1]{\mathbf{#1}}\vect{x}\in\Q^n$，见式 $\eqref{norm}$。
+
+$$
+\begin{equation}
+\lVert \vect{x} \rVert^2 = \sum_{i=1}^n x_i^2 \label{norm}
+\end{equation}
+$$
+```
+
+第一处公式定义了 `\vect`，后面的公式块可以直接使用。这里的 `\eqref{norm}` 显示 **(1)**，`\ref{norm}` 显示 **1**。若看到 `???`，请检查标签名是否匹配，以及目标公式是否有编号。要改用手动标签，可在 `\label{norm}` 前加上 `\tag{A}`。
+
+## 在多个文件中共用宏
+
+开启文档宏后，受信任工作区的每个文件夹分别使用自己的 `.vscode/paraflow/preamble.sty`。在命令面板（`Ctrl+Shift+P`）中搜索 **ParaFlow**。
+
+1. 运行**打开工作区数学宏文件 (preamble.sty)**，打开或创建 UTF-8 文件。只写入 KaTeX 宏定义，例如 `\newcommand{\setof}[1]{\left\{#1\right\}}`。
+2. 每次手动编辑后，保存文件并运行**重新加载工作区数学宏**。可在该文件夹的 Markdown 文档中输入 `$\setof{a,b}$` 试用。
+3. 要在文件夹之间迁移宏，可使用**导出工作区数学宏**和**导入工作区数学宏**。导入成功后立即生效。导出只复制已保存的宏文件。
+
+更多示例见 [Markdown 语法展示](../examples/showcase.zh.md)。

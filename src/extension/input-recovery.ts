@@ -33,6 +33,9 @@ export class InputRecoveryFiles {
   }
   async list() {
     try {
+      // Older VS Code versions log a stack trace for readDirectory on a
+      // missing local folder. Most workspaces have no recovery files yet.
+      if (this.directory.scheme === 'file') await vscode.workspace.fs.stat(this.directory);
       return (await vscode.workspace.fs.readDirectory(this.directory))
         .filter(([name, kind]) => kind === vscode.FileType.File && name.startsWith(this.prefix) && /\.txt(?:\.tmp)?$/.test(name))
         .map(([name]) => vscode.Uri.joinPath(this.directory, name));

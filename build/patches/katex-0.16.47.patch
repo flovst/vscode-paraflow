@@ -1,0 +1,32 @@
+diff --git a/dist/katex.js b/dist/katex.js
+--- a/dist/katex.js
++++ b/dist/katex.js
+@@ -17978,6 +17978,12 @@ const __domTree = {
+    * and have their own html/mathml builders
+    */
+   __defineFunction: defineFunction,
++  __buildHtmlGroup: buildGroup,
++  __buildMathmlGroup: buildMathML_buildGroup,
++  __makeSpan: makeSpan,
++  __calculateSize: calculateSize,
++  __MathNode: MathNode,
++  __makeVList: makeVList,
+   /**
+    * adds a new macro to builtin macro list
+    */
+diff --git a/dist/katex.mjs b/dist/katex.mjs
+--- a/dist/katex.mjs
++++ b/dist/katex.mjs
+@@ -16653,6 +16653,12 @@ var katex = {
+    * and have their own html/mathml builders
+    */
+   __defineFunction: defineFunction,
++  __buildHtmlGroup: buildGroup$1,
++  __buildMathmlGroup: buildGroup,
++  __makeSpan: makeSpan,
++  __calculateSize: calculateSize,
++  __MathNode: MathNode,
++  __makeVList: makeVList,
+   /**
+    * adds a new macro to builtin macro list
+    */

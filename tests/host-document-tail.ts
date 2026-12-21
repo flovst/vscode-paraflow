@@ -20,27 +20,77 @@ export async function testDocumentTail(api: any, root: vscode.Uri, waitFor: (f: 
     }
   }
   await vscode.commands.executeCommand('paraflow.live');
-  for (const [before, after, key] of [
-    ['## Heading\n+ |\n+ next','## Heading\n\n|\n\n+ next','Enter'],
+  const quote = (text: string) => text.replace(/^/gm, '> ');
+  const callout = (text: string) => '> [!note] Lists\n' + quote(text);
+  const nestedFence = '- parent\n\n  ~~~\n  code\n  ~~~\n\n';
+  const fenceExit = '~~~\ncode\n~~~\n\n|\n\n- beta';
+  for (const [before, after, key, roundTrip] of [
+    ['## Heading\n+ |\n+ next','## Heading\n\n|\n\n+ next','Enter',true],
     ['> Quote\n- |\n- next','> Quote\n\n|\n\n- next','Backspace'],
     ['+ before\n+ |\n  + child','+ before\n\n|\n\n+ child','Tab'],
-  ]) {
+    ['~~~\ncode\n~~~\n- |\n- beta',fenceExit,'Backspace'],
+    [quote('~~~\ncode\n~~~\n- |\n- beta'),quote('~~~\ncode\n~~~\n|\n\n- beta'),'Backspace'],
+    [callout(nestedFence+'  - |\n  - beta'),callout(nestedFence+'  |\n  \n  - beta'),'Backspace',true],
+    ['8. |\n9. beta\n10. more','|\n\n8. beta\n9. more','Enter'],
+    ['1. [ ] |\n2. [x] beta','|\n\n1. [x] beta','Backspace'],
+    ['8. [ ] |\n9. [x] beta\n10. [ ] more\n    - child','|\n\n8. [x] beta\n9. [ ] more\n   - child','Backspace',true],
+  ] as const) {
     const original=before.replace('|',''), exited=after.replace('|','');
+    const label = key+' '+JSON.stringify(before);
     await replace(original);
     const result=await action({position:before.indexOf('|'),key,shift:key==='Tab'});
-    assert.equal(result.text,exited,key+' exit');
-    assert.equal(result.selection.head,after.indexOf('|'));
+    assert.equal(result.text,exited,label+' exit');
+    assert.equal(result.selection.head,after.indexOf('|'),label+' caret');
+    if (roundTrip) {
+      await vscode.commands.executeCommand('paraflow.source');
+      await vscode.commands.executeCommand('paraflow.live');
+      assert.equal((await action()).selection.head,after.indexOf('|'),label+' caret after source roundtrip');
+      assert.equal(doc.getText(),exited,label+' text after source roundtrip');
+    }
     await vscode.commands.executeCommand('paraflow.undo');
-    await waitFor(()=>doc.getText()===original,key+' exit undo');
-    assert.equal((await action()).selection.head,before.indexOf('|'),key+' undo caret');
+    await waitFor(()=>doc.getText()===original,label+' exit undo');
+    assert.equal((await action()).selection.head,before.indexOf('|'),label+' undo caret');
     await vscode.commands.executeCommand('paraflow.redo');
-    await waitFor(()=>doc.getText()===exited,key+' exit redo');
+    await waitFor(()=>doc.getText()===exited,label+' exit redo');
     const restored=await action();
-    console.log('LIST REDO',key,JSON.stringify(restored.selection));
-    assert.equal(restored.selection.head,after.indexOf('|'),key+' redo caret');
+    assert.equal(restored.selection.head,after.indexOf('|'),label+' redo caret');
     await action({input:'文'});
-    assert.equal(doc.getText(),after.replace('|','文'),key+' redo input');
+    assert.equal(doc.getText(),after.replace('|','文'),label+' redo input');
+    console.log('LIST REDO PASS',label);
   }
+  // Keep handwritten blank lines when a second Backspace removes the exit row.
+  for (const [wrap, above, below] of [
+    [(s:string) => s,1,0], [quote,0,1], [callout,1,1],
+  ] as const) {
+    const start=wrap('- a'+'\n'.repeat(above+1)+'- |'+'\n'.repeat(below+1)+'- [ ] b');
+    await replace(start.replace('|',''));
+    const empty=await action({position:start.indexOf('|'),key:'Backspace'});
+    const inserted=await action({input:'X'});
+    const at=empty.selection.head;
+    assert.equal(inserted.text,empty.text.slice(0,at)+'X'+empty.text.slice(at),start+' first input');
+    assert.equal((await action({key:'Backspace'})).text,empty.text,start+' remove X');
+    await action({key:'Backspace'});
+    assert.equal(doc.getText(),wrap('- a'+'\n'.repeat(above+below+1)+'- [ ] b'),start+' authored gaps');
+  }
+  for (const task of ['[ ] ', '[x] ']) {
+    const parent='8. eight\n9. nine\n10. root\n    1. '+task+'parent\n';
+    const initial=parent+'    2. '+task+'target\n11. following';
+    const nested=parent+'       1. '+task+'target\n11. following';
+    await replace(initial);
+    const indented=await action({position:initial.indexOf('target'), key:'Tab'});
+    assert.equal(indented.text,nested);
+    assert.equal(indented.selection.head,nested.indexOf('target'));
+    const outdented=await action({key:'Tab',shift:true});
+    assert.equal(doc.getText(),initial);
+    assert.equal(outdented.selection.head,initial.indexOf('target'));
+  }
+  // The list starts just beyond CodeMirror's initial parse window.
+  const heading='## '+'x'.repeat(2994);
+  await replace(heading+'\n\n\n\n+ \n+ after');
+  const boundary=await action({position:heading.length+6,key:'Backspace'});
+  assert.equal(doc.getText(),heading+'\n\n\n\n\n\n+ after');
+  assert.equal(boundary.selection.head,heading.length+4);
+  console.log('LIST HOST PASS: authored gaps, deep task indentation and 3000-character boundary.');
   await replace(source);
   const widthBefore=(await action()).tables[1].cells[0];
   await replace(source.replace('HTML input','A much longer HTML input with more text'));
@@ -145,4 +195,29 @@ export async function testDocumentTail(api: any, root: vscode.Uri, waitFor: (f: 
     assert.equal(doc.getText(),expected);await vscode.commands.executeCommand('paraflow.live');
   }
   console.log('EOF HOST PASS: actual column geometry, EOF navigation/input/native undo/redo and Source deletion/rebase.');
+
+  // After a real close/reopen the gap must work without the original edit metadata.
+  const fence='~~~\ncode\n~~~\n- \n- beta';
+  const saved=fenceExit.replace('|','');
+  await replace(fence);
+  await action({position:fence.indexOf('- ')+2,key:'Backspace'});
+  assert.equal(doc.getText(),saved);
+  assert.ok(await doc.save());
+  assert.equal(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'),saved);
+  const tab=vscode.window.tabGroups.activeTabGroup.activeTab;
+  assert.ok(tab?.input instanceof vscode.TabInputCustom && tab.input.uri.toString()===uri.toString());
+  assert.ok(await vscode.window.tabGroups.close(tab));
+  const panel=()=>api.editorStatus().find((s:any)=>s.uri===uri.toString());
+  await waitFor(()=>!panel(),'fence fixture disposed');
+  await vscode.commands.executeCommand('vscode.openWith',uri,'paraflow.editor');
+  await waitFor(()=>panel()?.mounted,'fence fixture reopened');
+  const codeEnd=saved.indexOf('code')+4;
+  const right=await action({position:codeEnd,key:'ArrowRight'});
+  assert.equal(right.selection.head,fenceExit.indexOf('|'),'reopened fence to empty paragraph');
+  const left=await action({key:'ArrowLeft'});
+  assert.equal(left.selection.head,codeEnd,'reopened paragraph to fence');
+  assert.equal(left.text,saved);
+  assert.equal((await vscode.workspace.openTextDocument(uri)).isDirty,false);
+  assert.deepEqual(panel().errors,[]);
+  console.log('LIST REOPEN PASS: saved fence exit, closed Webview and navigated the restored paragraph.');
 }

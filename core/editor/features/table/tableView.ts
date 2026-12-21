@@ -281,10 +281,11 @@ export function createMarkdownTableView(
       else if (changed || editabilityChanged) {
         cells.forEach((row, rowIndex) =>
           row.forEach((cell, column) => {
-            (cell.dom.parentElement! as HTMLTableCellElement).style.textAlign =
-              source.alignments[column] === "default"
-                ? "start"
-                : source.alignments[column];
+            if (previous.alignments[column] !== source.alignments[column])
+              cell.dom.parentElement!.style.textAlign =
+                source.alignments[column] === "default"
+                  ? "start"
+                  : source.alignments[column];
             cell.refresh(target, rowIndex, column);
           }),
         );

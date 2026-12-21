@@ -44,7 +44,8 @@ VS Code's right status bar shows the current line/column (in LivePreview and Sou
   ![Set ParaFlow as default Markdown editor](../assets/images/default-editor-picker.png)
 - **Save, undo history, and conflict protection:** `Ctrl + S`, `Ctrl + Z`, and `Ctrl + Y` / `Ctrl + Shift + Z` bridge directly to VS Code's native save lifecycle and undo stack, respecting your `files.autoSave` setting. If an external change creates a concurrent version conflict, ParaFlow pauses editing rather than overwriting silently, saves your draft copy, and opens VS Code's native Diff editor to compare changes.
 - **Unfinished IME recovery:** if a window closes mid-composition before the OS emits `compositionend`, pending preedit text and the starting source snapshot are saved to workspace storage (`pending-input`). Reopening the file offers **ParaFlow: Recover Unfinished Input** so you can inspect or copy the pending text without corrupting the Markdown file.
-- **Open in system default application (`Ctrl + Shift + O`):** flushes pending edits, saves dirty local Markdown files, and opens the document in your OS default Markdown application (such as Typora); use **Export Local Markdown Copy and Open** from the tab `...` menu to write an independent UTF-8 copy instead.
+- **Open in System Default Application** (`Ctrl + Shift + O`) waits for pending input, saves a modified local Markdown document, then opens it in the associated app.
+- **Export Local Markdown Copy and Open** works from the local extension host for local, remote and virtual documents. Choose a new filename from the tab's `...` menu. The UTF-8 copy includes unsaved edits. Export leaves the original and existing files untouched and omits attachments. Cancel the picker to skip creating a copy.
 
 ## Settings
 

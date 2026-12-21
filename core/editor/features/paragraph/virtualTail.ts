@@ -1,6 +1,7 @@
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { StateEffect, StateField } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
+import { documentText } from "../../../markdown/documentText";
 import { documentTail } from "./documentTail";
 import { tableExit } from "../table/exitState";
 
@@ -27,7 +28,7 @@ class Tail extends WidgetType {
     input.setAttribute("aria-label", "New paragraph"); input.setAttribute("aria-multiline", "true");
     input.tabIndex = -1; input.append(doc.createTextNode("")); row.append(input); owners.set(view,input);
     let composing = false, alive = true;
-    const valid = () => alive && !view.state.readOnly && view.state.doc.toString() === this.source;
+    const valid = () => alive && !view.state.readOnly && documentText(view.state.doc) === this.source;
     const consume = (event: Event) => { event.preventDefault(); event.stopPropagation(); };
     const commit = (text: string, userEvent = "input.type", allowEmpty = false) => {
       if (!valid() || (!text && !allowEmpty)) return;
@@ -123,7 +124,7 @@ function draw(state: import("@codemirror/state").EditorState) {
   // Folding the actual empty source row avoids CM manufacturing a replacement
   // line at the EOF edge. Its offset remains legal for search and SourceMode.
   const ranges = tail.count ? [Decoration.line({class:"paraflow-paragraph-folded paraflow-tail-source-edge"}).range(tail.length)] : [];
-  ranges.push(Decoration.widget({widget:new Tail(state.doc.toString(),tail.kind),block:true,side:2}).range(tail.length));
+  ranges.push(Decoration.widget({widget:new Tail(documentText(state.doc),tail.kind),block:true,side:2}).range(tail.length));
   return Decoration.set(ranges,true);
 }
 const presentation = StateField.define({create:draw,update(value,tr){return tr.docChanged || tr.selection || tr.reconfigured || tableExit(tr.startState)!==tableExit(tr.state) || tr.effects.some(effect=>effect.is(activate)) ? draw(tr.state) : value;},provide:f=>EditorView.decorations.from(f)});

@@ -2,7 +2,7 @@ import { partitionParagraphRun } from "../../../markdown/paragraphRuns";
 import type { Line } from "@codemirror/state";
 import type { CreatedListBody } from "./editPlan";
 import { listOpaqueInScope } from "./editPlan";
-import type { ListBodyRow, ListModel } from "./model";
+import type { ListBodyRow, ListItem, ListModel } from "./model";
 import { markdownColumns } from "./prefix";
 
 export interface ListBlankRun {
@@ -108,11 +108,29 @@ export function listBlankRuns(
   created: readonly CreatedListBody[],
 ): ListBlankRun[] {
   const runs = opaqueSeparators(model, created);
-  for (let index = 1; index < model.rows.length; index++) {
-    const before = model.rows[index - 1];
-    const after = model.rows[index];
+  // Treat an exited body as a boundary. Its two sides may belong to
+  // different parsed lists, or be separated by newly pasted blank lines.
+  const exits = created
+    .filter((body) => body.markerExit)
+    .map((body) => {
+      const line = model.source.lineAt(body.lineFrom);
+      const item = model.items.findIndex(
+        (entry: ListItem) => entry.prefix.full.from === body.ownerFrom,
+      );
+      return { item, lineNumber: line.number, line, exit: true };
+    });
+  const rows = exits.length
+    ? [...model.rows, ...exits].sort((left, right) => left.lineNumber - right.lineNumber)
+    : model.rows;
+  for (let index = 1; index < rows.length; index++) {
+    const before = rows[index - 1];
+    const after = rows[index];
     if (after.lineNumber <= before.lineNumber + 1) continue;
-    if (!connectedItems(model, before.item, after.item)) continue;
+    if (
+      !("exit" in before || "exit" in after) &&
+      !connectedItems(model, before.item, after.item)
+    )
+      continue;
     if (
       model.opaque.some(
         (leaf) =>

@@ -24,6 +24,15 @@ export function updatePreferences(settings: Record<string, unknown>) {
   for (const [key, field] of Object.entries(keys))
     if (key in settings) Object.assign(next, { [field]: settings[key] });
   next.editLinksOnPlainClick = settings['editing.linkClickAction'] !== 'open';
+  const numbering = settings['math.numbering'];
+  const math: EditorDisplaySettings['math'] = {
+    extendedCommands: settings['math.extendedCommands'] !== false,
+    documentMacros: settings['math.documentMacros'] !== false,
+    numbering: numbering === 'none' || numbering === 'all' ? numbering : 'ams',
+    references: settings['math.references'] === true,
+    preamble: typeof settings['math.preamble'] === 'string' && settings['math.documentMacros'] !== false ? settings['math.preamble'] : '',
+  };
+  next.math = (Object.keys(math) as (keyof typeof math)[]).every(key => math[key] === current.math[key]) ? current.math : math;
   if (settings['source.lineNumbers'] === false) next.sourceLineNumberStyle = 'off';
   const changed = (Object.keys(next) as (keyof EditorDisplaySettings)[]).find(key => current[key] !== next[key]);
   if (changed) {

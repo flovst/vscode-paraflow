@@ -54,13 +54,18 @@ export function listMarkdownHeadings(
   return headings;
 }
 
+export function parseMarkdownFragment(fragment: string) {
+  return fragment.startsWith("^")
+    ? { block: true, name: fragment.slice(1) }
+    : { block: false, name: slug(fragment) };
+}
+
 export function findMarkdownFragment(
   doc: Text,
   tree: MarkdownTree,
   fragment: string,
 ): number | undefined {
-  const block = fragment.startsWith("^");
-  const name = block ? fragment.slice(1) : slug(fragment);
+  const { block, name } = parseMarkdownFragment(fragment);
   if (!name) return undefined;
   const slugs = new GithubSlugger();
   let match: number | undefined;

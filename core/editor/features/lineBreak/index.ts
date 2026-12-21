@@ -1,4 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
+import { documentText } from "../../../markdown/documentText";
 import {
   StateField,
   type EditorState,
@@ -69,6 +70,8 @@ const terminalHtmlLineBreak = Decoration.widget({
 });
 
 function htmlBreakDecorations(state: EditorState): DecorationSet {
+  const source = documentText(state.doc);
+  if (!/<br/i.test(source)) return Decoration.none;
   const tree = syntaxTree(state);
   const tags: Array<{ from: number; to: number }> = [];
   tree.iterate({
@@ -82,7 +85,6 @@ function htmlBreakDecorations(state: EditorState): DecorationSet {
   });
   if (!tags.length) return Decoration.none;
   const external = externalSyntaxRanges(state, tree);
-  const source = state.doc.toString();
   const html = inlineHtmlElementRanges(tree.topNode, source);
   const math = livePreviewMathDescriptors(tree, source, html);
   return Decoration.set(
@@ -137,7 +139,7 @@ export function hardBreakDecorations(
   }
   if (breaks.length === 0) return Decoration.none;
   const externalRanges = externalSyntaxRanges(state, tree, breaks.at(-1)!.from);
-  const source = state.doc.toString();
+  const source = documentText(state.doc);
   const htmlRanges = inlineHtmlElementRanges(tree.topNode, source);
   const mathRanges = livePreviewMathDescriptors(tree, source, htmlRanges);
   const decorations: Range<Decoration>[] = [];

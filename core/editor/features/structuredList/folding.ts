@@ -183,6 +183,7 @@ const foldedListAnchors = StateField.define<FoldState>({
     const toggles = transaction.effects.filter((effect) =>
       effect.is(toggleListFold),
     );
+    if (!value.records.length && !toggles.length) return value;
     if (
       !transaction.docChanged &&
       !transaction.reconfigured &&

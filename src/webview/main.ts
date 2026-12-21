@@ -66,6 +66,8 @@ const session: EditorSession = {
   },
   apply(changes: readonly SourceChange[]) {
     session.assertCanApply(changes);
+    // A later keystroke owns the caret, even if the host acknowledges it before historyFinished.
+    if (historyFocus?.selection) historyFocus = undefined;
     for (const change of [...changes].reverse()) editText = editText.slice(0, change.from) + change.insert + editText.slice(change.to);
     sync.edit(editText);
   },
@@ -94,8 +96,9 @@ const pendingInput = retainPendingInput(editor, () => ({ source: editText, ...(b
     if (pendingInput.composing) return;
     const synced = await settleSync();
     if (deferredAppearance && !pendingInput.composing) {
-      applyAppearance(deferredAppearance);
+      const latest = deferredAppearance;
       deferredAppearance = undefined;
+      applyAppearance(latest);
     }
     if (synced && !pendingInput.composing) vscode.postMessage({ type: 'inputSettled', version: sync.base!.version });
   })().catch(report); },
@@ -143,7 +146,8 @@ window.addEventListener('message', event => {
   try {
     if (m.type === 'statusMenu') statusPopup.show(m);
     else if (m.type === 'appearance') {
-      if (pendingInput.composing) deferredAppearance = m;
+      // The previous composition may still be waiting for the host's edit receipt.
+      if (pendingInput.composing || deferredAppearance) deferredAppearance = m;
       else applyAppearance(m);
     }
     else if (m.type === 'initialMode') { mode = restored?.mode && m.mode === 'LivePreview' && !m.view ? restored.mode : m.mode; initialView = m.view ?? restored?.view; }
@@ -153,8 +157,12 @@ window.addEventListener('message', event => {
     else if (m.type === 'historyFinished' && m.requestId === historyFocus?.id) {
       const previous = historyFocus;
       historyFocus = undefined;
-      if (!document.hidden && !sync.conflict && previous?.source !== undefined && previous.selection) {
-        binding?.restoreEditingSelection(mapSelection(previous.source, editText, previous.selection, mode === 'LivePreview'));
+      if (!document.hidden && !sync.conflict && !pendingInput.composing && mode !== 'ReadingView' &&
+          previous?.source !== undefined && previous.selection) {
+        if (previous.source !== editText) {
+          const selection = mapSelection(previous.source, editText, previous.selection, mode === 'LivePreview');
+          binding?.restoreEditingSelection(selection, { before: previous.source });
+        }
         void binding?.focus().catch(report);
       }
     }
@@ -162,6 +170,7 @@ window.addEventListener('message', event => {
     else if (m.type === 'recovered' && typeof m.id === 'string') { recovery.acknowledge(m.id); reload.disabled = !recovery.canReload(sync.text); }
     else if (m.type === 'invoke' && isHostCommand(m.command)) void hostCommand(m.command).catch(report);
     else if (m.type === 'focus') void binding?.focus().catch(report);
+    else if (m.type === 'navigateFragment') binding?.navigateFragment?.(m.fragment);
     else if (m.type === 'find') binding?.toggleFind();
     else if (m.type === 'flush' && !m.requestId) requestFocusFlush();
     else if (m.type === 'flush') void flushInput(m.requestId).catch(error => {

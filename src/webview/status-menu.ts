@@ -28,6 +28,8 @@ export function statusMenu(root: HTMLElement, send: (message: StatusMenuAction) 
       button.append(check, label, detail); button.addEventListener('click', () => close(true, item.id)); popup.append(button);
     }
     popup.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey ||
+          event.altKey || (event.shiftKey && event.key !== 'Tab')) return;
       const buttons = [...popup!.querySelectorAll<HTMLButtonElement>('button')];
       const index = buttons.indexOf(doc.activeElement as HTMLButtonElement);
       if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); close(true); }

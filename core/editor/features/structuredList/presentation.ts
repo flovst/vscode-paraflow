@@ -3,14 +3,17 @@ import {
   StateField,
   type EditorState,
   type Extension,
+  type Transaction,
 } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { listBodyRowAt, listContext, listContextState } from "./context";
+import { plainBlockChange } from "../../plainBlockChange";
 import {
   containerPresentation,
   listBodySlot,
 } from "../../containerPresentation";
 import { createStructuredListStateExtension } from "./state";
+import { listExits } from "./exitSpacing";
 import { listFoldAnchors } from "./folding";
 import { listMarkerFor, type CheckboxHandler } from "./marker";
 import { tablePresentationOwnsLine } from "../table/presentationState";
@@ -21,6 +24,7 @@ import {
 } from "../math/presentation";
 import { codePresentationOwnsLine } from "../codeBlock/presentation";
 import { codeDraftAt } from "../codeBlock/draft";
+import { quoteDraftAt } from "../quote/draft";
 import { createListSelectionViewExtension } from "./selectionView";
 import { EDITOR_TYPOGRAPHY, TASK_MARKER_COLORS } from "../../themes/appearance";
 import { calloutSourceIndex } from "../callout/sourceModel";
@@ -34,24 +38,31 @@ function decorations(
   const { model } = context;
   const callouts = calloutSourceIndex(state.doc, syntaxTree(state));
   const ranges = [];
-  const markerExits = new Set(
-    context.createdBodies
-      .filter((body) => body.preserveMarkerRhythm)
-      .map((body) => body.lineFrom),
-  );
+  const markerExits = new Set<number>();
+  const separators = new Set<number>();
+  for (const exit of state.field(listExits)) {
+    if (listBodyRowAt(context, exit.lineFrom)?.kind !== "additional") continue;
+    markerExits.add(exit.lineFrom);
+    if (exit.before !== undefined) separators.add(exit.before);
+    if (exit.after !== undefined) separators.add(exit.after);
+  }
   for (const run of context.blankRuns) {
-    const preservesMarkerRhythm = run.rows.some((row) =>
-      markerExits.has(row.from),
-    );
     const singleGap = run.rows.length === 1 && !run.opaqueBoundary;
-    for (const row of run.rows)
+    for (const row of run.rows) {
+      if (separators.has(row.from) && row.kind !== "editable") {
+        ranges.push(Decoration.line({
+          class: "paraflow-list-marker-exit-gap paraflow-paragraph-folded",
+        }).range(row.from));
+        continue;
+      }
       ranges.push(
         Decoration.line({
           attributes: {
-            class: `paraflow-list-blank-${row.kind} paraflow-paragraph-${row.kind}${singleGap ? " paraflow-list-single-gap" : ""}${preservesMarkerRhythm && row.kind === "gap-head" ? " paraflow-list-marker-exit-gap" : ""}`,
+            class: `paraflow-list-blank-${row.kind} paraflow-paragraph-${row.kind}${singleGap ? " paraflow-list-single-gap" : ""}`,
           },
         }).range(row.from),
       );
+    }
   }
   model.items.forEach((item, index) => {
     if (
@@ -107,20 +118,34 @@ function decorations(
   return Decoration.set(ranges, true);
 }
 
+// Quotes share list prefixes, folds and hidden lines. A draft or an
+// explicit exit can change that presentation even outside the edited word.
+export function canMapListDecorations({ startState, state }: Transaction) {
+  return [startState, state].every(s => {
+    const context = listContext(s);
+    return context && !context.createdBodies.length && !listFoldAnchors(s).length &&
+      !s.field(listExits).length && !quoteDraftAt(s) && !codeDraftAt(s) &&
+      !s.field(mathPresentation, false)?.active.length;
+  });
+}
+
 export function createStructuredListPresentationExtension(
   onCheckbox?: CheckboxHandler,
 ): Extension {
   const presentation = StateField.define<DecorationSet>({
     create: (state) => decorations(state, onCheckbox),
-    update: (value, transaction) =>
-      listContext(transaction.startState) !== listContext(transaction.state) ||
+    update(value, transaction) {
+      if (plainBlockChange(transaction) && canMapListDecorations(transaction))
+        return value.map(transaction.changes);
+      return listContext(transaction.startState) !== listContext(transaction.state) ||
       listFoldAnchors(transaction.startState) !==
         listFoldAnchors(transaction.state) ||
       codeDraftAt(transaction.startState) !== codeDraftAt(transaction.state) ||
       transaction.startState.field(mathPresentation, false) !==
         transaction.state.field(mathPresentation, false)
         ? decorations(transaction.state, onCheckbox)
-        : value,
+        : value;
+    },
     provide: (field) => EditorView.decorations.from(field),
   });
   return [
@@ -176,14 +201,16 @@ export function createStructuredListPresentationExtension(
         position: "relative",
         paddingLeft: "var(--paraflow-container-padding)",
       },
-      ".cm-line:is(.paraflow-list-row-marker, .paraflow-list-marker-exit)":
+      ".cm-line.paraflow-list-row-marker":
         {
           paddingBlock: "var(--paraflow-list-row-padding, 0px)",
         },
-      ".cm-line.paraflow-list-blank-gap-head.paraflow-list-marker-exit-gap":
-        {
-          height: "0",
-        },
+      ".paraflow-list-marker-exit-gap + .cm-line.paraflow-list-marker-exit": {
+        paddingBlockStart: "var(--paraflow-list-row-padding, 0px)",
+      },
+      ".cm-line.paraflow-list-marker-exit:has(+ .paraflow-list-marker-exit-gap)": {
+        paddingBlockEnd: "var(--paraflow-list-row-padding, 0px)",
+      },
       // At an explicit paragraph break the gap owns the spacing. Converting
       // "+text" to "+ text" must not add padding or shrink that gap.
       ".cm-line.paraflow-list-row-marker:has(+ .paraflow-paragraph-gap-head)":

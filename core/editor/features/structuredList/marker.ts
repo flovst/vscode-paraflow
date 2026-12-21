@@ -18,10 +18,9 @@ class ListMarker extends WidgetType {
   constructor(
     readonly label: string,
     readonly checked: boolean | null,
-    readonly position: number,
+    readonly itemIndex: number,
     readonly slot: string,
     readonly depth: number,
-    readonly ownerFrom: number,
     readonly folded: boolean | null,
     readonly offset: string,
     readonly empty: boolean,
@@ -35,10 +34,9 @@ class ListMarker extends WidgetType {
       this.offset === other.offset &&
       this.label === other.label &&
       this.checked === other.checked &&
-      this.position === other.position &&
+      this.itemIndex === other.itemIndex &&
       this.slot === other.slot &&
       this.depth === other.depth &&
-      this.ownerFrom === other.ownerFrom &&
       this.folded === other.folded &&
       this.empty === other.empty &&
       this.onCheckbox === other.onCheckbox
@@ -48,6 +46,9 @@ class ListMarker extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const document = view.dom.ownerDocument!;
     const marker = document.createElement("span");
+    // A prose edit above the list moves its offsets without replacing this
+    // widget. Resolve actions against the current model, never a stale offset.
+    const prefix = () => listContext(view.state)?.model.items[this.itemIndex]?.prefix;
     marker.className = "paraflow-list-marker";
     marker.style.setProperty("--paraflow-list-marker-offset", this.offset);
     marker.style.setProperty("--paraflow-list-body-slot", this.slot);
@@ -61,12 +62,12 @@ class ListMarker extends WidgetType {
         "aria-label",
         this.folded ? "Expand list item" : "Collapse list item",
       );
-      button.setAttribute("data-list-owner", String(this.ownerFrom));
       for (const type of ["pointerdown", "mousedown"])
         button.addEventListener(type, (event: Event) => event.preventDefault());
       button.addEventListener("click", (event) => {
         event.preventDefault();
-        runListFoldToggle(view, this.ownerFrom);
+        const owner = prefix();
+        if (owner) runListFoldToggle(view, owner.full.from);
       });
       marker.append(button);
     }
@@ -90,7 +91,8 @@ class ListMarker extends WidgetType {
         );
       checkbox.addEventListener("click", (event) => {
         event.preventDefault();
-        this.onCheckbox?.(view, this.position);
+        const token = prefix()?.taskToken;
+        if (token) this.onCheckbox?.(view, token.from);
       });
       marker.append(checkbox);
     }
@@ -149,10 +151,9 @@ export function listMarkerFor(
   return new ListMarker(
     label,
     checked,
-    prefix.taskToken?.from ?? prefix.full.to,
+    itemIndex,
     listBodySlot(model, item),
     item.depth,
-    prefix.full.from,
     model.foldableItems.has(itemIndex) && listItemFoldRange(model, item)
       ? listFoldAnchors(state).includes(prefix.full.from)
       : null,

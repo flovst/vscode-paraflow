@@ -119,11 +119,11 @@ export function createOrdinaryCompositionHistoryExtension(
         pending.ended = true;
         schedule(false);
       };
-      const input = (event: InputEvent) => {
+      const input = (event: Event) => {
         if (
           event.target === view.contentDOM &&
           pending?.ended &&
-          !event.isComposing
+          !("isComposing" in event && event.isComposing)
         )
           schedule(true);
       };

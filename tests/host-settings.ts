@@ -2,6 +2,58 @@ import { openMarkdown } from '../src/extension/external';
 import * as vscode from 'vscode';
 import assert from 'node:assert/strict';
 
+// Exercise the actual custom editor and its save queue with a non-file URI.
+// Each authority owns a separate document even though their paths coincide.
+async function testVirtualEditors(api: any, root: vscode.Uri, wait: (f:()=>boolean, label:string)=>Promise<void>) {
+  const scheme = 'paraflow-test';
+  const files = new Map<string, Uint8Array>();
+  const changes = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
+  const read = (uri: vscode.Uri) => {
+    const bytes = files.get(uri.toString());
+    if (!bytes) throw vscode.FileSystemError.FileNotFound(uri);
+    return bytes;
+  };
+  const unsupported = () => { throw vscode.FileSystemError.NoPermissions(); };
+  const provider = vscode.workspace.registerFileSystemProvider(scheme, {
+    onDidChangeFile: changes.event,
+    watch: () => new vscode.Disposable(() => {}),
+    stat: uri => ({ type: vscode.FileType.File, ctime: 1, mtime: 1, size: read(uri).length }),
+    readFile: read,
+    writeFile: (uri, bytes) => { files.set(uri.toString(), bytes); },
+    readDirectory: () => [], createDirectory: unsupported, delete: unsupported, rename: unsupported,
+  });
+  try {
+    const out = vscode.Uri.joinPath(root, '导出 #1.md');
+    for (const authority of ['first', 'second']) {
+      const uri = vscode.Uri.parse(scheme + '://' + authority + '/same.md');
+      const key = uri.toString(), source = 'Virtual ' + authority + '\r\n';
+      files.set(key, Buffer.from(source));
+      const document = await vscode.workspace.openTextDocument(uri);
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'paraflow.editor', { preview: false });
+      await wait(() => api.modeStatus().uri === key && api.editorStatus().some((s: any) => s.uri === key && s.mounted),
+        'virtual editor mounted ' + authority);
+      await assert.rejects(api.testExternal(false), /Export|导出/);
+      assert.deepEqual(await api.testExternal(true), [], 'cancel leaves the original alone');
+      await assert.rejects(api.testExternal(true, uri), /local Markdown|本机 Markdown/);
+      await api.testEdit(key, '草稿', 0, 100);
+      if (authority === 'first') {
+        assert.deepEqual(await api.testExternal(true, out), [out.toString()]);
+      } else {
+        await assert.rejects(api.testExternal(true, out), /already exists|已经存在/);
+      }
+      assert.equal(document.getText(), source + '草稿');
+      assert.equal(document.isDirty, true);
+      assert.equal(Buffer.from(read(uri)).toString(), source, 'export never saves the virtual file');
+      assert.equal(Buffer.from(await vscode.workspace.fs.readFile(out)).toString(), 'Virtual first\r\n草稿');
+      assert.equal(await document.save(), true);
+      assert.equal(Buffer.from(read(uri)).toString(), source + '草稿');
+      assert.deepEqual(api.editorStatus().find((s:any) => s.uri === key).errors, []);
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    }
+  } finally { provider.dispose(); changes.dispose(); }
+  console.log('VIRTUAL HOST PASS: custom editor, two authorities, cancellation, draft flush, exclusive copy and explicit save');
+}
+
 export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: (f:()=>boolean|Promise<boolean>, label:string)=>Promise<void>) {
   const uri = vscode.Uri.joinPath(root,'settings.md'), key = uri.toString();
   const source = 'Test text\n\n- item\n';
@@ -41,24 +93,8 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
   assert.deepEqual(await api.testExternal(false),[key]);
   assert.deepEqual(api.editorStatus().find((s:any)=>s.uri===key).errors,[]);
   await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
-  const provider=vscode.workspace.registerTextDocumentContentProvider('paraflow-test', {
-    provideTextDocumentContent: uri => 'Virtual '+uri.authority
-  });
-  try {
-    const out=vscode.Uri.joinPath(root,'virtual.md');
-    const opened:string[]=[];
-    for (const authority of ['first','second']) {
-      const virtual=await vscode.workspace.openTextDocument(vscode.Uri.parse('paraflow-test://'+authority+'/same.md'));
-      const invoke=(copy:boolean)=>openMarkdown(virtual,copy,async()=>{},async uri=>{opened.push(uri.toString());return true;},async()=>out);
-      await assert.rejects(invoke(false),/Export|导出/);
-      if(authority==='first') await invoke(true);
-      else await assert.rejects(invoke(true),/already exists|已经存在/);
-    }
-    assert.deepEqual(opened,[out.toString()]);
-    assert.equal(Buffer.from(await vscode.workspace.fs.readFile(out)).toString(),'Virtual first');
-    await assert.rejects(openMarkdown(doc,false,async()=>{throw Error('conflict');},async()=>{throw Error('unexpected open');}),/conflict/);
-    console.log('VIRTUAL HOST PASS: two authorities, local copy only, no overwrite');
-  } finally { provider.dispose(); }
+  await assert.rejects(openMarkdown(doc,false,async()=>{throw Error('conflict');},async()=>{throw Error('unexpected open');}),/conflict/);
+  await testVirtualEditors(api, root, wait);
   console.log('SETTINGS HOST PASS: live updates, reset, selection, 3 modes, deferred save, exclusive copy');
 }
 

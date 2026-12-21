@@ -54,6 +54,36 @@ function isEmptyMarkerCodeLeaf(
   );
 }
 
+function containerReader(
+  source: Text,
+  tree: MarkdownTree,
+  items: readonly ListItem[],
+  facts?: readonly ListSyntaxItem[],
+) {
+  const nodes = new Map<number, MarkdownNode>();
+  return (item: number, lineNumber: number): ListContainerLine => {
+    const physical = source.line(lineNumber);
+    const line = { from: physical.from, to: physical.to };
+    if (!items[item].containerPath.length)
+      return { item, line, origin: line.from, ancestors: [] };
+    // Reused items keep only ranges. Resolve their owners in the current tree
+    // lazily so the new model never holds onto a previous document or reader.
+    let node = facts?.[item].node ?? nodes.get(item);
+    if (!node) {
+      node = tree.resolveInner(items[item].syntax.from, 1);
+      while (node.name !== "ListItem") node = node.parent!;
+      nodes.set(item, node);
+    }
+    const containers = createContainerSource(source, tree);
+    return {
+      item,
+      line,
+      origin: containers.listOrigin(node, line),
+      ancestors: containers.ancestors(node, line),
+    };
+  };
+}
+
 /** The caller supplies a complete tree and external ranges with inclusive caret ends. */
 export function buildListModel(
   source: Text,
@@ -63,18 +93,6 @@ export function buildListModel(
   const external = indexExternalSyntax(excluded);
   const containers = createContainerSource(source, tree);
   const facts = listSyntaxItems(source, tree, external, containers);
-  const containerLine = (
-    item: number,
-    lineNumber: number,
-  ): ListContainerLine => {
-    const line = source.line(lineNumber);
-    return {
-      item,
-      line: { from: line.from, to: line.to },
-      origin: containers.listOrigin(facts[item].node, line),
-      ancestors: containers.ancestors(facts[item].node, line),
-    };
-  };
   const paths = facts.map((fact) =>
     containers
       .ancestors(fact.node, source.line(fact.lineNumber))
@@ -157,8 +175,12 @@ export function buildListModel(
     const line = source.line(fact.lineNumber);
     const breaks = breaksFor(index);
     let segment = 0;
-    while (segment < breaks.length && breaks[segment].to <= line.from)
-      segment += 1;
+    let end = breaks.length;
+    while (segment < end) {
+      const middle = (segment + end) >>> 1;
+      if (breaks[middle].to <= line.from) segment = middle + 1;
+      else end = middle;
+    }
     segments.push(segment);
     const boundary = breaks[segment];
     const owned = {
@@ -357,22 +379,108 @@ export function buildListModel(
     if (row.kind === "additional" && row.body.from < row.body.to)
       foldableItems.add(row.item);
   }
+  const containerLine = containerReader(source, tree, items, facts);
   return { source, items, groups, rows, opaque, foldableItems, containerLine };
+}
+
+export function shiftListRow(row: ListBodyRow, delta: number): ListBodyRow {
+  return {
+    ...row,
+    line: shifted(row.line, delta),
+    body: shifted(row.body, delta),
+    syntax: shifted(row.syntax, delta),
+  };
+}
+
+function shifted(range: SourceRange, delta: number): SourceRange {
+  return { from: range.from + delta, to: range.to + delta };
+}
+
+/** An edit inside a separate top-level paragraph cannot split a list group. */
+export function rebaseListModel(
+  model: ListModel,
+  source: Text,
+  tree: MarkdownTree,
+  from: number,
+  delta: number,
+): ListModel {
+  if (!delta || (model.items.at(-1)?.syntax.from ?? -1) < from)
+    return {
+      ...model,
+      source,
+      containerLine: containerReader(source, tree, model.items),
+    };
+  const items = model.items.map((item: ListItem) => {
+    if (item.syntax.from < from) return item;
+    const prefix = item.prefix;
+    return {
+      ...item,
+      syntax: shifted(item.syntax, delta),
+      owned: shifted(item.owned, delta),
+      containerPath: item.containerPath.map((part: ListItem["containerPath"][number]) => ({
+        ...part,
+        syntax: shifted(part.syntax, delta),
+      })),
+      prefix: {
+        ...prefix,
+        full: shifted(prefix.full, delta),
+        outerMarker: shifted(prefix.outerMarker, delta),
+        taskToken: prefix.taskToken && shifted(prefix.taskToken, delta),
+        delimiter: prefix.delimiter && shifted(prefix.delimiter, delta),
+      },
+    };
+  });
+  return {
+    ...model,
+    source,
+    items,
+    groups: model.groups.map((group: ListGroup) =>
+      group.owned.from < from
+        ? group
+        : { ...group, owned: shifted(group.owned, delta) },
+    ),
+    rows: model.rows.map((row) =>
+      row.line.from < from ? row : shiftListRow(row, delta),
+    ),
+    opaque: model.opaque.map((leaf: ListOpaqueLeaf) =>
+      leaf.owned.from < from
+        ? leaf
+        : {
+            ...leaf,
+            syntax: shifted(leaf.syntax, delta),
+            owned: shifted(leaf.owned, delta),
+          },
+    ),
+    containerLine: containerReader(source, tree, items),
+  };
+}
+
+/** Rows are sorted by physical line. Multiple items can share one line. */
+export function rowIndexAtOrAfter(
+  rows: readonly { readonly line: SourceRange }[],
+  position: number,
+): number {
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (rows[middle].line.to < position) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 export function listBodyAt(
   model: ListModel,
   position: number,
 ): ListBodyRow | null {
-  const line = model.source.lineAt(position);
-  return (
-    model.rows.find(
-      (row) =>
-        row.lineNumber === line.number &&
-        row.body.from <= position &&
-        position <= row.body.to,
-    ) ?? null
-  );
+  const { rows } = model;
+  for (let i = rowIndexAtOrAfter(rows, position); i < rows.length; i++) {
+    const row = rows[i];
+    if (row.line.from > position) break;
+    if (row.body.from <= position && position <= row.body.to) return row;
+  }
+  return null;
 }
 
 export function listBodyDelimiter(

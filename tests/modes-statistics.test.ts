@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { statistics, StatisticsCache } from '../src/shared/statistics';
+import { statistics, StatisticsCache, StatisticsRefresh } from '../src/shared/statistics';
 import { toggleMode } from '../src/shared/modes';
 test('six mode paths follow the confirmed matrix', () => {
  for (const [mode, source, reading] of [['LivePreview','SourceMode','ReadingView'],['ReadingView','SourceMode','LivePreview'],['SourceMode','LivePreview','ReadingView']] as const) { assert.equal(toggleMode(mode,'source'),source); assert.equal(toggleMode(mode,'reading'),reading); }
@@ -17,5 +17,57 @@ test('same-version cursor movements reuse full-document metrics', () => {
  for(let i=0;i<1000;i++) assert.equal(cache.get('file:a',1,source),first);
  assert.equal(reads,1); assert.equal(first.value.words,10000); assert.equal(first.value.lines,10001);
  cache.get('file:a',2,source); assert.equal(reads,2); cache.delete('file:a'); cache.get('file:a',2,source); assert.equal(reads,3);
+});
+
+test('unchanged and full selections reuse metrics without losing zero words or empty selections', () => {
+  const cache = new StatisticsCache();
+  const doc = cache.get('file:a', 1, () => 'hello 中文!');
+  const selected = cache.selection(doc, 'hello 中文');
+  assert.equal(cache.selection(doc, 'hello 中文'), selected);
+  assert.equal(cache.selection(doc, doc.source), doc.value);
+  assert.equal(cache.selection(doc, '!')?.words, 0);
+  assert.equal(cache.selection(doc, ''), undefined);
+  assert.equal(cache.selection(doc, undefined), undefined);
+  assert.equal(cache.selection(doc, '其他')?.characters, 2);
+});
+
+test('continuous edits count the latest version once per window without starving updates', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const cache = new StatisticsCache();
+  const results: number[] = [];
+  let version = 0;
+  const refresh = new StatisticsRefresh<string>(() => {
+    results.push(cache.get('file:a', version, () => 'word '.repeat(version)).value.words);
+  });
+  for (let i = 0; i < 10; i++) {
+    version++;
+    refresh.defer('panel');
+    assert.ok(refresh.waitingFor('panel'));
+    t.mock.timers.tick(40);
+  }
+  assert.deepEqual(results, [5, 10]);
+  assert.equal(refresh.waitingFor('panel'), false);
+});
+
+test('opening statistics flushes once and closing or switching panels cancels pending counts', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let runs = 0;
+  const refresh = new StatisticsRefresh<string>(() => runs++);
+  refresh.defer('left');
+  refresh.flush();
+  assert.equal(runs, 1);
+  refresh.flush();
+  t.mock.timers.tick(300);
+  assert.equal(runs, 1);
+  refresh.defer('left');
+  t.mock.timers.tick(100);
+  refresh.defer('right');
+  assert.equal(refresh.waitingFor('left'), false);
+  assert.ok(refresh.waitingFor('right'));
+  t.mock.timers.tick(100);
+  assert.equal(runs, 1);
+  refresh.cancel();
+  t.mock.timers.tick(300);
+  assert.equal(runs, 1);
 });
 

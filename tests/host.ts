@@ -2,6 +2,9 @@ import { testSettingsAndExternal, stress } from './host-settings';
 import * as vscode from 'vscode';
 import * as assert from 'node:assert/strict';
 import { testModes } from './host-modes';
+import { testLinks } from './host-links';
+import { testMath } from './host-math';
+import { testTyping } from './host-typing';
 import { testDocumentTail } from './host-document-tail';
 import { testTableCaret } from './host-table-caret';
 export async function run() {
@@ -17,7 +20,8 @@ export async function run() {
   assert.equal(document.eol, vscode.EndOfLine.CRLF);
   // Match VS Code's native default-editor choice, scoped to this disposable workspace.
   await vscode.workspace.getConfiguration('workbench').update('editorAssociations', { '*.md': 'paraflow.editor', '*.markdown': 'paraflow.editor' }, vscode.ConfigurationTarget.Workspace);
-  await vscode.commands.executeCommand('vscode.open', uri);
+  // Keep this document alive while the other suites open preview tabs.
+  await vscode.commands.executeCommand('vscode.open', uri, { preview: false });
   for (let attempt = 0; attempt < 80; attempt++) {
     const state = api.editorStatus().find((value: { uri: string }) => value.uri === uri.toString());
     if (state?.mounted || state?.errors.length) break;
@@ -33,17 +37,26 @@ export async function run() {
     assert.fail(label);
   };
   if (process.env.PARAFLOW_STRESS) { await stress(api,root); return; }
+  if (process.env.PARAFLOW_TEST_TYPING) { await testTyping(api,root,waitFor); return; }
+  if (process.env.PARAFLOW_MODES_ONLY) { await testModes(api,root,waitFor); return; }
+  if (process.env.PARAFLOW_LINKS_ONLY) { await testLinks(api,root,waitFor); return; }
+  if (process.env.PARAFLOW_MATH_ONLY) { await testMath(api,root,waitFor); return; }
   if (process.env.PARAFLOW_SETTINGS_ONLY) { await testSettingsAndExternal(api,root,waitFor); return; }
   if (process.env.PARAFLOW_TEST_TABLE_CARET_ONLY === '1') { await testTableCaret(api, root, waitFor); return; }
   if (process.env.PARAFLOW_TEST_DOCUMENT_TAIL_ONLY === '1') { await testDocumentTail(api, root, waitFor); return; }
   await testSettingsAndExternal(api,root,waitFor);
+  await testLinks(api,root,waitFor);
+  await testMath(api,root,waitFor);
   await testTableCaret(api, root, waitFor);
   await vscode.commands.executeCommand('vscode.openWith',uri,'paraflow.editor');
+  await waitFor(() => api.modeStatus().uri === uri.toString() &&
+    api.editorStatus().some((s: any) => s.uri === uri.toString() && s.mounted), 'sync editor active after table tests');
+  assert.equal(document.isClosed, false);
   assert.ok((await vscode.commands.getCommands()).includes('paraflow.chooseTheme'));
   const appearanceVersion = document.version;
   for (const theme of ['github', 'newsprint', 'night', 'pixyll', 'whitey', 'vscode']) {
     await vscode.workspace.getConfiguration('paraflow', uri).update('theme', theme, vscode.ConfigurationTarget.Workspace);
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(async () => JSON.parse(await api.testDocument(uri.toString(), {settings:true})).theme === theme, 'applied theme ' + theme);
     assert.equal(document.version, appearanceVersion, 'theme changes never edit or dirty the document');
     assert.deepEqual(api.editorStatus().find((s: { uri: string }) => s.uri === uri.toString()).errors, []);
   }

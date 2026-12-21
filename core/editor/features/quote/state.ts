@@ -34,7 +34,7 @@ export const registerCreatedQuoteBodies = StateEffect.define<
 >({ map: mapBodies });
 export const consumeCreatedQuoteBody = StateEffect.define<number>();
 export const clearQuoteBodies = StateEffect.define<null>();
-const restoreCreatedQuoteBodies = StateEffect.define<
+export const restoreCreatedQuoteBodies = StateEffect.define<
   readonly CreatedQuoteBody[]
 >({ map: mapBodies });
 

@@ -8,7 +8,7 @@ import {
   type EditorState,
   type Extension,
 } from "@codemirror/state";
-import type { MathRange } from "../../../markdown/mathSource";
+import { firstMathEndingAtOrAfter, type MathRange } from "../../../markdown/mathSource";
 import { createContainerSource } from "../../containerSource";
 import { mathContext, mathContextState } from "./context";
 import { createMathDraftCommonExtension } from "./draft";
@@ -30,15 +30,16 @@ interface VirtualBody {
   }[];
 }
 
-function bodyAt(state: EditorState, anchor: number): VirtualBody | null {
+export function emptyMathBlockAt(state: EditorState, anchor: number) {
   const model = mathContext(state);
-  const expression = model?.expressions.find(
-    (value) =>
-      value.display &&
-      value.editable &&
-      value.rows.length === 0 &&
-      state.doc.lineAt(value.opening.from).to === anchor,
-  );
+  if (!model) return;
+  const value = model.expressions[firstMathEndingAtOrAfter(model, anchor)];
+  if (value?.display && value.editable && !value.rows.length &&
+      state.doc.lineAt(value.opening.from).to === anchor) return value;
+}
+
+function bodyAt(state: EditorState, anchor: number): VirtualBody | null {
+  const expression = emptyMathBlockAt(state, anchor);
   if (!expression) return null;
   const tree = ensureSyntaxTree(state, state.doc.length, 50);
   if (!tree) return null;
@@ -195,11 +196,10 @@ export function mathVirtualBodyAt(
     .field(virtualBodies, false)
     ?.find((entry) => entry.anchor === position);
   if (!body) return null;
-  const expression = mathContext(state)!.expressions.findIndex(
-    (entry) =>
-      entry.opening.from === body.opening.from &&
-      entry.closing.to === body.closing.to,
-  );
+  const model = mathContext(state)!;
+  const expression = firstMathEndingAtOrAfter(model, body.anchor);
+  const entry = model.expressions[expression];
+  if (entry?.opening.from !== body.opening.from || entry.closing.to !== body.closing.to) return null;
   return { expression, anchor: body.anchor };
 }
 let common: Extension | undefined;

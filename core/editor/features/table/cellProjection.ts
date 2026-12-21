@@ -16,6 +16,13 @@ import {
 } from "../../../preview/wikiLinks";
 import { tableContext } from "./context";
 import { shorthandRangeAt } from "../../../markdown/shorthand";
+import { documentText } from "../../../markdown/documentText";
+import { rangeSignature } from "../math/renders";
+import { markdownMathModel } from "../../markdownContext";
+import { editorBlockDisplay } from "../../blockDisplay";
+import { editorContentOptions } from "../../contentOptions";
+import { buildSourceLinkIndex, sourceLinkAt } from "../../links/sourceModel";
+import { calloutSourceIndex } from "../callout/sourceModel";
 import type {
   LivePreviewDependencies,
   LivePreviewDescriptor,
@@ -60,7 +67,7 @@ export function describeTableCell(
         state.doc.sliceString(item.from, item.to),
       )[0];
       item.map = wikiDisplayMap(
-        state.doc.toString(),
+        documentText(state.doc),
         { ...token, from: item.from, to: item.to },
         { decodeEntities: true },
       );
@@ -69,7 +76,7 @@ export function describeTableCell(
   const covered = descriptors.filter(
     (item) => item.kind !== "style" && item.kind !== "hide",
   );
-  const rawHtml = inlineHtmlElementRanges(root, state.doc.toString());
+  const rawHtml = inlineHtmlElementRanges(root, documentText(state.doc));
   const activeWiki = parseWikiLinks(state.doc.sliceString(root.from, root.to))
     .map((token) => ({
       from: root.from + token.from,
@@ -170,6 +177,8 @@ export function describeTableCell(
 
 export interface TableCellProjection {
   readonly dom: HTMLElement;
+  /** Reuse a passive cell after a change elsewhere in the document. */
+  rebase(state: EditorState, from: number, to: number): boolean;
   sourcePosition(
     node: Node,
     offset: number,
@@ -180,6 +189,33 @@ export interface TableCellProjection {
     association: -1 | 1,
   ): { node: Node; offset: number };
   destroy(): void;
+}
+
+// A reference definition can appear or disappear outside the table. Its
+// destination is read from the live link index when clicked. Only the visible
+// labels affect the projection.
+function referenceLabels(state: EditorState, text: string, from: number) {
+  if (!text.includes("[") || !text.includes("]")) return "";
+  const index = buildSourceLinkIndex(state.doc, tableContext(state)!.tree);
+  let labels = "";
+  for (let i = text.indexOf("["); i >= 0; i = text.indexOf("[", i + 1)) {
+    const link = sourceLinkAt(index, from + i);
+    if (link?.kind === "reference" && link.from === from + i)
+      labels += `${i}-${link.to - from};`;
+  }
+  return labels;
+}
+
+function cellMath(state: EditorState, text: string, from: number) {
+  if (!text.includes("$")) return "";
+  const math = markdownMathModel(state, tableContext(state)!.tree);
+  return rangeSignature(state, math, from, from + text.length);
+}
+
+function inCallout(state: EditorState, from: number) {
+  return calloutSourceIndex(state.doc, tableContext(state)!.tree).callouts.some(
+    ({ syntax }) => syntax.from <= from && from < syntax.to,
+  );
 }
 
 export function createTableCellProjection(
@@ -197,6 +233,15 @@ export function createTableCellProjection(
     from: target.syntax.to,
     to: target.syntax.to,
   };
+  const text = state.doc.sliceString(body.from, body.to);
+  const references = referenceLabels(state, text, body.from);
+  const math = cellMath(state, text, body.from);
+  const appearance = state.facet(editorBlockDisplay);
+  const breaks = state.facet(editorContentOptions).htmlBreakMarkersEnabled;
+  const readOnly = state.readOnly;
+  const images = text.includes("![") ? [] as (() => boolean)[] : null;
+  const imageInCallout = images && inCallout(state, body.from);
+  let shift = 0;
   const dom = document.createElement("span");
   dom.className = "paraflow-table-cell-content";
   const descriptors = describeTableCell(
@@ -205,7 +250,13 @@ export function createTableCellProjection(
     row,
     column,
     selections,
-    dependencies,
+    images ? {
+      imageUri(source, syntax) {
+        const uri = dependencies.imageUri(source, syntax);
+        images.push(() => dependencies.imageUri(source, syntax) === uri);
+        return uri;
+      },
+    } : dependencies,
     characterMode,
   );
   const styles = descriptors.filter((item) => item.kind === "style");
@@ -348,8 +399,37 @@ export function createTableCellProjection(
   };
   return {
     dom,
-    sourcePosition,
+    rebase(next, from, to) {
+      if (
+        selections.length ||
+        readOnly !== next.readOnly ||
+        appearance !== next.facet(editorBlockDisplay) ||
+        breaks !== next.facet(editorContentOptions).htmlBreakMarkersEnabled ||
+        to - from !== text.length ||
+        text !== next.doc.sliceString(from, to)
+      )
+        return false;
+      // A new callout parent hides inline images. Read-only wiki clicks can
+      // be routed through the outer editor's absolute pointer map.
+      if (
+        (images && (imageInCallout !== inCallout(next, from) ||
+          !images.every(current => current()))) ||
+        (readOnly && body.from !== from && text.includes("[[")) ||
+        references !== referenceLabels(next, text, from) ||
+        math !== cellMath(next, text, from)
+      )
+        return false;
+      // The pieces (including entity and wiki maps) share one original
+      // coordinate space. Translate once at the two public boundaries.
+      shift = from - body.from;
+      return true;
+    },
+    sourcePosition(node, offset, association) {
+      const position = sourcePosition(node, offset, association);
+      return position === null ? null : position + shift;
+    },
     domPosition(source, association) {
+      source -= shift;
       if (terminalBreak && source === terminalBreak.source)
         return { node: dom, offset: dom.childNodes.length - 1 };
       const inside = pieces.find(

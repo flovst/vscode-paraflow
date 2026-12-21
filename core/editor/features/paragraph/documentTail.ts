@@ -1,5 +1,6 @@
 import { ensureSyntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
+import { documentText } from "../../../markdown/documentText";
 
 /** Root EOF separators only. Blank files and unfinished code remain literal. */
 const cache = new WeakMap<object, { end: number; count: number; length: number; kind: string } | null>();
@@ -11,7 +12,7 @@ export function documentTail(state: EditorState) {
   return result ?? null;
 }
 function calculateTail(state: EditorState) {
-  const source = state.doc.toString();
+  const source = documentText(state.doc);
   const count = /\n*$/.exec(source)![0].length;
   const end = source.length - count;
   if (!end) return null;

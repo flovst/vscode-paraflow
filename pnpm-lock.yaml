@@ -8,6 +8,10 @@ overrides:
   '@lezer/markdown': 1.7.2
   katex: 0.16.47
 
+patchedDependencies:
+  '@lezer/markdown@1.7.2': da14f23c730e3bb8989a802b804726bfc93c8991ce656b5b90365828ef508bbb
+  katex@0.16.47: 4d15e2a4f8984db0b90246684bb65e25397ae26033d5b38814947cba74d2b2d1
+
 importers:
 
   .:
@@ -56,7 +60,7 @@ importers:
         version: 1.2.3
       '@lezer/markdown':
         specifier: 1.7.2
-        version: 1.7.2
+        version: 1.7.2(patch_hash=da14f23c730e3bb8989a802b804726bfc93c8991ce656b5b90365828ef508bbb)
       '@vscode/codicons':
         specifier: 0.0.46-24
         version: 0.0.46-24
@@ -68,7 +72,7 @@ importers:
         version: 2.0.0
       katex:
         specifier: 0.16.47
-        version: 0.16.47
+        version: 0.16.47(patch_hash=4d15e2a4f8984db0b90246684bb65e25397ae26033d5b38814947cba74d2b2d1)
       micromark-util-decode-string:
         specifier: 2.0.1
         version: 2.0.1
@@ -103,6 +107,12 @@ importers:
         specifier: 2.8.3
         version: 2.8.3
     devDependencies:
+      '@types/hast':
+        specifier: 3.0.5
+        version: 3.0.5
+      '@types/mdast':
+        specifier: 4.0.4
+        version: 4.0.4
       '@types/node':
         specifier: ^22.15.17
         version: 22.20.7
@@ -121,9 +131,21 @@ importers:
       happy-dom:
         specifier: ^20.14.0
         version: 20.14.6
+      mdast-util-from-markdown:
+        specifier: 2.1.0
+        version: 2.1.0(supports-color@7.2.0)
+      mdast-util-to-hast:
+        specifier: 13.2.2
+        version: 13.2.2
+      micromark-util-types:
+        specifier: 2.0.3
+        version: 2.0.3
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
+      vfile:
+        specifier: 6.0.3
+        version: 6.0.3
 
 packages:
 
@@ -2074,7 +2096,7 @@ snapshots:
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.2
       '@lezer/common': 1.5.2
-      '@lezer/markdown': 1.7.2
+      '@lezer/markdown': 1.7.2(patch_hash=da14f23c730e3bb8989a802b804726bfc93c8991ce656b5b90365828ef508bbb)
 
   '@codemirror/lang-python@6.2.1':
     dependencies:
@@ -2237,7 +2259,7 @@ snapshots:
     dependencies:
       '@lezer/common': 1.5.2
 
-  '@lezer/markdown@1.7.2':
+  '@lezer/markdown@1.7.2(patch_hash=da14f23c730e3bb8989a802b804726bfc93c8991ce656b5b90365828ef508bbb)':
     dependencies:
       '@lezer/common': 1.5.2
       '@lezer/highlight': 1.2.3
@@ -3101,7 +3123,7 @@ snapshots:
       jwa: 2.0.1
       safe-buffer: 5.2.1
 
-  katex@0.16.47:
+  katex@0.16.47(patch_hash=4d15e2a4f8984db0b90246684bb65e25397ae26033d5b38814947cba74d2b2d1):
     dependencies:
       commander: 8.3.0
 
@@ -3399,7 +3421,7 @@ snapshots:
     dependencies:
       '@types/katex': 0.16.8
       devlop: 1.1.0
-      katex: 0.16.47
+      katex: 0.16.47(patch_hash=4d15e2a4f8984db0b90246684bb65e25397ae26033d5b38814947cba74d2b2d1)
       micromark-factory-space: 2.1.0
       micromark-util-character: 2.1.1
       micromark-util-symbol: 2.0.1

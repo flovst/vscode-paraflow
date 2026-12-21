@@ -9,6 +9,7 @@ import {
   StateEffect,
   StateField,
   Transaction,
+  type ChangeDesc,
   type Extension,
   type TransactionSpec,
 } from "@codemirror/state";
@@ -22,8 +23,10 @@ import {
 
 import { externalSyntaxRanges } from "../../markdownContext";
 import { createContainerSource } from "../../containerSource";
+import { plainBlockChange } from "../../plainBlockChange";
 import { calloutForQuote, calloutSourceIndex } from "../callout/sourceModel";
 import {
+  firstEndingAtOrAfter,
   ordinaryInlineBodyAllowsCaret,
   rawHtmlOwnedPositions,
   rawHtmlOwnsCaret,
@@ -68,21 +71,23 @@ const restoreDraft = StateEffect.define<HeadingDraft | null>({
       prefixTo: changes.mapPos(draft.prefixTo, 1),
     },
 });
-const restoreEmptySetext = StateEffect.define<readonly Heading[]>({
-  map: (headings, changes) =>
-    headings.map((heading) => ({
-      ...heading,
-      from: changes.mapPos(heading.from, -1),
-      to: changes.mapPos(heading.to, 1),
-      contentFrom: changes.mapPos(heading.contentFrom, -1),
-      contentTo: changes.mapPos(heading.contentTo, 1),
-      prefixTo: changes.mapPos(heading.prefixTo, -1),
-      lines: heading.lines.map((line) => ({
-        from: changes.mapPos(line.from, -1),
-        contentFrom: changes.mapPos(line.contentFrom, -1),
-        to: changes.mapPos(line.to, 1),
-      })),
+function mapHeading(heading: Heading, changes: ChangeDesc): Heading {
+  return {
+    ...heading,
+    from: changes.mapPos(heading.from, -1),
+    to: changes.mapPos(heading.to, 1),
+    contentFrom: changes.mapPos(heading.contentFrom, -1),
+    contentTo: changes.mapPos(heading.contentTo, 1),
+    prefixTo: changes.mapPos(heading.prefixTo, -1),
+    lines: heading.lines.map((line) => ({
+      from: changes.mapPos(line.from, -1),
+      contentFrom: changes.mapPos(line.contentFrom, -1),
+      to: changes.mapPos(line.to, 1),
     })),
+  };
+}
+const restoreEmptySetext = StateEffect.define<readonly Heading[]>({
+  map: (headings, changes) => headings.map(heading => mapHeading(heading, changes)),
 });
 const setComposition = StateEffect.define<boolean>();
 const headingComposing = StateField.define<boolean>({
@@ -329,6 +334,20 @@ export const headingState = StateField.define<{
     };
   },
   update(value, transaction) {
+    if (transaction.docChanged && !value.draft && !value.retainedSetext.length &&
+        !transaction.effects.some(effect => effect.is(restoreDraft) || effect.is(restoreEmptySetext))) {
+      const change = plainBlockChange(transaction);
+      if (change) {
+        const first = firstEndingAtOrAfter(value.headings, change.from);
+        if (!change.delta || first === value.headings.length) return value;
+        const headings = value.headings.slice();
+        for (let i = first; i < headings.length; i++)
+          headings[i] = mapHeading(headings[i], transaction.changes);
+        return {
+          ...value, headings, decorations: value.decorations.map(transaction.changes),
+        };
+      }
+    }
     let headings =
       transaction.docChanged ||
       transaction.reconfigured ||
@@ -422,9 +441,14 @@ export function createHeadingStateExtension(): Extension {
   return sharedState;
 }
 
-function committed(state: EditorState): readonly Heading[] {
+function headingAt(state: EditorState, position: number) {
   const value = state.field(headingState);
-  return value.headings.filter((heading) => heading.from !== value.draft?.from);
+  const { headings, draft } = value;
+  // Empty Setext headings retained by history are appended out of source order.
+  if (value.retainedSetext.length)
+    return headings.find(item => item.from !== draft?.from && item.from <= position && position <= item.to);
+  const heading = headings[firstEndingAtOrAfter(headings, position)];
+  return heading && heading.from <= position && heading.from !== draft?.from ? heading : undefined;
 }
 
 export function normalizeHeadingCaret(
@@ -433,7 +457,8 @@ export function normalizeHeadingCaret(
   bias: number,
 ): number {
   if (!state.facet(headingProjectionEnabled)) return position;
-  for (const heading of committed(state)) {
+  const heading = headingAt(state, position);
+  if (heading) {
     if (heading.quoted) {
       const row = heading.lines.find(
         ({ from, contentFrom }) => from <= position && position < contentFrom,
@@ -460,13 +485,8 @@ function filterHeadingTransaction(
   if (!transaction.state.facet(headingProjectionEnabled)) return transaction;
   if (transaction.docChanged && transaction.isUserEvent("delete")) {
     const selection = transaction.startState.selection.main;
-    if (
-      committed(transaction.startState).some(
-        (item) =>
-          selection.from === item.contentFrom &&
-          selection.to === item.contentTo,
-      )
-    )
+    const heading = headingAt(transaction.startState, selection.from);
+    if (heading && selection.from === heading.contentFrom && selection.to === heading.contentTo)
       return [transaction, { annotations: isolateHistory.of("full") }];
   }
   if (
@@ -501,13 +521,12 @@ function boundary(view: EditorView, end: boolean, extend: boolean): boolean {
   )
     return false;
   const range = view.state.selection.main;
-  const heading = committed(view.state).find(
-    (item) => item.contentFrom <= range.head && range.head <= item.contentTo,
-  );
+  const heading = headingAt(view.state, range.head);
   if (!heading) return false;
   const row = heading.lines.find(
     (line) => line.contentFrom <= range.head && range.head <= line.to,
-  )!;
+  );
+  if (!row) return false;
   const visual = view.moveToLineBoundary(range, end, true).head;
   const head = end
     ? Math.min(visual, row.to)
@@ -531,25 +550,18 @@ function arrow(view: EditorView, forward: boolean): boolean {
   )
     return false;
   const head = view.state.selection.main.head;
-  const atPrefix =
-    !forward &&
-    committed(view.state).find(
-      (item) => item.kind === "atx" && item.contentFrom === head,
-    );
-  if (atPrefix) {
+  const current = headingAt(view.state, head);
+  if (!forward && current?.kind === "atx" && current.contentFrom === head) {
     view.dispatch({
-      selection: EditorSelection.cursor(Math.max(0, atPrefix.from - 1), -1),
+      selection: EditorSelection.cursor(Math.max(0, current.from - 1), -1),
       userEvent: "select",
       scrollIntoView: true,
     });
     return true;
   }
-  const heading = committed(view.state).find((item) =>
-    forward
-      ? item.contentTo === head && item.contentTo < item.to
-      : item.to + 1 === head && item.contentTo < item.to,
-  );
-  if (!heading) return false;
+  const heading = forward ? current : headingAt(view.state, head - 1);
+  if (!heading || heading.contentTo >= heading.to ||
+      (forward ? heading.contentTo !== head : heading.to + 1 !== head)) return false;
   const next = forward
     ? Math.min(heading.to + 1, view.state.doc.length)
     : heading.contentTo;
@@ -572,10 +584,8 @@ function headingTabBody(view: EditorView): number | null {
     state.selection.ranges.length !== 1
   )
     return null;
-  const heading = committed(state).find(
-    (entry) => entry.contentFrom <= head && head <= entry.contentTo,
-  );
-  if (!heading) return null;
+  const heading = headingAt(state, head);
+  if (!heading || head < heading.contentFrom || head > heading.contentTo) return null;
   const tree = syntaxTree(state);
   let node = tree.resolveInner(head, head === heading.contentTo ? -1 : 1);
   while (node.parent?.parent) node = node.parent;
@@ -629,10 +639,8 @@ function backspace(view: EditorView): boolean {
     });
     return true;
   }
-  const heading = committed(view.state).find(
-    (item) => item.contentFrom === head,
-  );
-  if (!heading) return false;
+  const heading = headingAt(view.state, head);
+  if (heading?.contentFrom !== head) return false;
   view.dispatch({
     changes: {
       from: heading.kind === "atx" ? heading.from : heading.contentTo,

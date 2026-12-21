@@ -1,4 +1,5 @@
 import type { Text } from "@codemirror/state";
+import { documentText } from "../../../markdown/documentText";
 import { createContainerSource } from "../../containerSource";
 import type { MarkdownNode, MarkdownTree } from "../../markdownContext";
 import { editorFrontmatter } from "../../../markdown/frontmatter";
@@ -47,7 +48,9 @@ export function calloutSourceIndex(
   if (!trees) indices.set(source, (trees = new WeakMap()));
   let index = trees.get(tree);
   if (!index) {
-    index = buildCalloutSourceIndex(source, tree);
+    index = documentText(source).includes("[!")
+      ? buildCalloutSourceIndex(source, tree)
+      : { source, tree, callouts: [] };
     trees.set(tree, index);
   }
   return index;

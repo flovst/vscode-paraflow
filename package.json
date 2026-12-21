@@ -1,8 +1,8 @@
 {
   "name": "paraflow",
   "displayName": "ParaFlow",
-  "version": "0.0.3",
-  "description": "A source-backed Markdown editor with ParaFlow structured editing.",
+  "version": "0.0.4",
+  "description": "%paraflow.description%",
   "publisher": "flovst",
   "icon": "assets/icon.png",
   "repository": {
@@ -49,6 +49,26 @@
       }
     ],
     "commands": [
+      {
+        "command": "paraflow.openMathPreamble",
+        "title": "%paraflow.openMathPreamble.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.reloadMathPreamble",
+        "title": "%paraflow.reloadMathPreamble.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.importMathPreamble",
+        "title": "%paraflow.importMathPreamble.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.exportMathPreamble",
+        "title": "%paraflow.exportMathPreamble.title%",
+        "category": "ParaFlow"
+      },
       {
         "command": "paraflow.source",
         "title": "%paraflow.source.title%",
@@ -330,6 +350,14 @@
               "pixyll",
               "whitey"
             ],
+            "enumItemLabels": [
+              "%paraflow.theme.vscode%",
+              "GitHub",
+              "Newsprint",
+              "Night",
+              "Pixyll",
+              "Whitey"
+            ],
             "default": "vscode",
             "description": "%paraflow.theme.description%",
             "scope": "resource",
@@ -408,6 +436,12 @@
               "circle",
               "square"
             ],
+            "enumItemLabels": [
+              "%paraflow.lists.markerStyle.layered%",
+              "%paraflow.lists.markerStyle.disc%",
+              "%paraflow.lists.markerStyle.circle%",
+              "%paraflow.lists.markerStyle.square%"
+            ],
             "scope": "resource",
             "order": 8
           }
@@ -439,6 +473,10 @@
             "enum": [
               "edit",
               "open"
+            ],
+            "enumItemLabels": [
+              "%paraflow.editing.linkClickAction.edit%",
+              "%paraflow.editing.linkClickAction.open%"
             ],
             "scope": "resource",
             "order": 3
@@ -476,6 +514,10 @@
             "enum": [
               "default",
               "obsidian"
+            ],
+            "enumItemLabels": [
+              "%paraflow.editing.calloutStyle.default%",
+              "%paraflow.editing.calloutStyle.obsidian%"
             ],
             "scope": "resource",
             "order": 7
@@ -531,6 +573,11 @@
               "top-right",
               "bottom-right"
             ],
+            "enumItemLabels": [
+              "%paraflow.codeBlocks.languageLabel.off%",
+              "%paraflow.codeBlocks.languageLabel.top-right%",
+              "%paraflow.codeBlocks.languageLabel.bottom-right%"
+            ],
             "scope": "resource",
             "order": 5
           },
@@ -556,6 +603,10 @@
               "editing",
               "always"
             ],
+            "enumItemLabels": [
+              "%paraflow.comments.display.editing%",
+              "%paraflow.comments.display.always%"
+            ],
             "scope": "resource",
             "order": 8
           },
@@ -567,6 +618,14 @@
               "exact",
               "smart"
             ],
+            "enumItemLabels": [
+              "%paraflow.paste.exact%",
+              "%paraflow.paste.smart%"
+            ],
+            "enumDescriptions": [
+              "%paraflow.paste.exact.description%",
+              "%paraflow.paste.smart.description%"
+            ],
             "scope": "resource",
             "order": 9
           },
@@ -577,6 +636,14 @@
             "enum": [
               "exact",
               "smart"
+            ],
+            "enumItemLabels": [
+              "%paraflow.paste.exact%",
+              "%paraflow.paste.smart%"
+            ],
+            "enumDescriptions": [
+              "%paraflow.paste.exact.description%",
+              "%paraflow.paste.smart.description%"
             ],
             "scope": "resource",
             "order": 10
@@ -638,6 +705,14 @@
               "compact",
               "all"
             ],
+            "enumItemLabels": [
+              "%paraflow.source.lineNumberStyle.compact%",
+              "%paraflow.source.lineNumberStyle.all%"
+            ],
+            "enumDescriptions": [
+              "%paraflow.source.lineNumberStyle.compact.description%",
+              "%paraflow.source.lineNumberStyle.all.description%"
+            ],
             "scope": "resource",
             "order": 6
           },
@@ -648,6 +723,10 @@
             "enum": [
               "body-left",
               "editor-left"
+            ],
+            "enumItemLabels": [
+              "%paraflow.source.lineNumberPosition.body-left%",
+              "%paraflow.source.lineNumberPosition.editor-left%"
             ],
             "scope": "resource",
             "order": 7
@@ -674,9 +753,54 @@
         }
       },
       {
+        "id": "paraflow.math",
+        "title": "%paraflow.group.math%",
+        "order": 5,
+        "properties": {
+          "paraflow.math.extendedCommands": {
+            "type": "boolean",
+            "default": true,
+            "description": "%paraflow.math.extendedCommands.description%",
+            "scope": "resource",
+            "order": 1
+          },
+          "paraflow.math.documentMacros": {
+            "type": "boolean",
+            "default": true,
+            "description": "%paraflow.math.documentMacros.description%",
+            "scope": "resource",
+            "order": 2
+          },
+          "paraflow.math.numbering": {
+            "type": "string",
+            "default": "ams",
+            "enum": [
+              "none",
+              "ams",
+              "all"
+            ],
+            "enumItemLabels": [
+              "%paraflow.math.numbering.none%",
+              "%paraflow.math.numbering.ams%",
+              "%paraflow.math.numbering.all%"
+            ],
+            "description": "%paraflow.math.numbering.description%",
+            "scope": "resource",
+            "order": 3
+          },
+          "paraflow.math.references": {
+            "type": "boolean",
+            "default": false,
+            "description": "%paraflow.math.references.description%",
+            "scope": "resource",
+            "order": 4
+          }
+        }
+      },
+      {
         "id": "paraflow.status",
         "title": "%paraflow.group.status%",
-        "order": 5,
+        "order": 6,
         "properties": {
           "paraflow.statistics.enabled": {
             "type": "boolean",
@@ -693,6 +817,13 @@
               "words",
               "lines",
               "minutes"
+            ],
+            "enumItemLabels": [
+              "%paraflow.statistics.metric.auto%",
+              "%paraflow.statistics.metric.characters%",
+              "%paraflow.statistics.metric.words%",
+              "%paraflow.statistics.metric.lines%",
+              "%paraflow.statistics.metric.minutes%"
             ],
             "default": "auto",
             "description": "%paraflow.statistics.metric.description%",
@@ -712,6 +843,11 @@
               "text",
               "icon",
               "iconAndText"
+            ],
+            "enumItemLabels": [
+              "%paraflow.mode.display.text%",
+              "%paraflow.mode.display.icon%",
+              "%paraflow.mode.display.iconAndText%"
             ],
             "default": "iconAndText",
             "description": "%paraflow.mode.display.description%",
@@ -763,13 +899,19 @@
     "yaml": "2.8.3"
   },
   "devDependencies": {
+    "@types/hast": "3.0.5",
+    "@types/mdast": "4.0.4",
     "@types/node": "^22.15.17",
     "@types/vscode": "1.100.0",
     "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^3.7.1",
     "esbuild": "0.25.12",
     "happy-dom": "^20.14.0",
-    "typescript": "^5.9.3"
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-to-hast": "13.2.2",
+    "micromark-util-types": "2.0.3",
+    "typescript": "^5.9.3",
+    "vfile": "6.0.3"
   },
   "packageManager": "pnpm@11.25.0",
   "extensionKind": [

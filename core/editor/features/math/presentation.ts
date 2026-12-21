@@ -16,11 +16,13 @@ import {
   type DecorationSet,
 } from "@codemirror/view";
 import {
+  firstMathEndingAtOrAfter,
   mathBodyAt,
-  mathBodyText,
   type MathSourceModel,
 } from "../../../markdown/mathSource";
-import { renderMath } from "../../../markdown/mathRenderer";
+import { editorBlockDisplay } from "../../blockDisplay";
+import { plainBlockChange } from "../../plainBlockChange";
+import { mathRenders, type MathRender } from "./renders";
 import { createContainerSource } from "../../containerSource";
 import { containerPresentation } from "../../containerPresentation";
 import { calloutSourceIndex } from "../callout/sourceModel";
@@ -40,18 +42,6 @@ import {
   type ExternalSyntaxIndex,
 } from "../structuredList/syntax";
 
-export interface MathRender {
-  readonly source: string;
-  readonly html: string;
-  readonly numberBefore: number;
-}
-const renderCache = new WeakMap<
-  MathSourceModel,
-  {
-    values: readonly MathRender[];
-    bodies: ReadonlyMap<string, ReturnType<typeof renderMath>>;
-  }
->();
 const geometryCache = new WeakMap<
   MathSourceModel,
   readonly (readonly string[])[]
@@ -62,12 +52,12 @@ function containerStyles(
 ): readonly (readonly string[])[] {
   let styles = geometryCache.get(model);
   if (!styles) {
-    const tree = syntaxTree(state),
-      containers = createContainerSource(state.doc, tree),
-      callouts = calloutSourceIndex(state.doc, tree);
+    const tree = syntaxTree(state);
     const lists = listContext(state)?.model ?? null;
     styles = model.expressions.map((expression) => {
       if (!expression.display || !expression.editable) return [];
+      const containers = createContainerSource(state.doc, tree);
+      const callouts = calloutSourceIndex(state.doc, tree);
       let node = tree.resolveInner(expression.opening.from, 1);
       while (node.parent && node.name !== "MathBlock") node = node.parent;
       return [
@@ -86,30 +76,6 @@ function containerStyles(
     geometryCache.set(model, styles);
   }
   return styles;
-}
-export function mathRenders(
-  model: MathSourceModel,
-  previous?: MathSourceModel | null,
-): readonly MathRender[] {
-  const cached = renderCache.get(model);
-  if (cached) return cached.values;
-  const reusable = previous && renderCache.get(previous);
-  const bodies = new Map<string, ReturnType<typeof renderMath>>();
-  let total = 0;
-  const values = model.expressions.map((expression, index) => {
-    const source = mathBodyText(model, index);
-    const key = (expression.display ? "1" : "0") + source;
-    const rendered =
-      bodies.get(key) ??
-      reusable?.bodies.get(key) ??
-      renderMath(source, expression.display);
-    bodies.set(key, rendered);
-    const value = { source, html: rendered.html, numberBefore: total };
-    total += rendered.automaticSlots;
-    return value;
-  });
-  renderCache.set(model, { values, bodies });
-  return values;
 }
 export function mathRenderDOM(
   document: Document,
@@ -166,43 +132,46 @@ export function mathPresentationHidesRange(
   to: number,
 ): boolean {
   const presentation = state.field(mathPresentation, false);
-  return (
-    !!presentation &&
-    (mathContext(state)?.expressions.some(
-      (expression, index) =>
-        !expression.display &&
-        expression.rows.length > 1 &&
-        !presentation.active.includes(index) &&
-        expression.syntax.from <= from &&
-        to <= expression.syntax.to,
-    ) ??
-      false)
-  );
+  const model = mathContext(state);
+  if (!presentation || !model) return false;
+  for (let i = firstMathEndingAtOrAfter(model, to); i < model.expressions.length; i++) {
+    const value = model.expressions[i];
+    if (value.syntax.from > from) break;
+    if (!value.display && value.rows.length > 1 && !presentation.active.includes(i)) return true;
+  }
+  return false;
 }
 
 function activeExpressions(state: EditorState): readonly number[] {
   const model = mathContext(state);
   if (!model || !state.field(focused) || state.selection.ranges.length !== 1)
     return [];
-  const selection = state.selection.main;
-  return model.expressions.flatMap((expression, index) => {
-    if (!expression.editable) return [];
-    if (!expression.display)
-      return [selection.anchor, selection.head].some(
-        (position) =>
-          expression.syntax.from <= position &&
-          position <= expression.syntax.to,
+  const { from, to, empty } = state.selection.main;
+  const first = mathBodyAt(model, from)?.expression;
+  const block = empty
+    ? first ?? mathVirtualBodyAt(state, from)?.expression
+    : first !== undefined && first === mathBodyAt(model, to)?.expression
+      ? first
+      : undefined;
+  const active: number[] = [];
+  // A shared edge can reveal both adjacent inline expressions.
+  for (const position of empty ? [from] : [from, to]) {
+    for (
+      let index = firstMathEndingAtOrAfter(model, position);
+      index < model.expressions.length;
+      index++
+    ) {
+      const expression = model.expressions[index];
+      if (expression.syntax.from > position) break;
+      if (
+        expression.editable &&
+        (!expression.display || index === block) &&
+        active.at(-1) !== index
       )
-        ? [index]
-        : [];
-    const first = mathBodyAt(model, selection.anchor),
-      last = mathBodyAt(model, selection.head);
-    return (first?.expression === index && last?.expression === index) ||
-      (selection.empty &&
-        mathVirtualBodyAt(state, selection.head)?.expression === index)
-      ? [index]
-      : [];
-  });
+        active.push(index);
+    }
+  }
+  return active;
 }
 
 class MathWidget extends WidgetType {
@@ -320,8 +289,8 @@ function decorations(
   active: readonly number[],
 ): DecorationSet {
   const model = mathContext(state);
-  if (!model) return Decoration.none;
-  const renders = mathRenders(model);
+  if (!model?.expressions.length) return Decoration.none;
+  const renders = mathRenders(state, model);
   const ranges: Range<Decoration>[] = [];
   const lists = listContext(state)?.model ?? null;
   const styles = containerStyles(state, model);
@@ -341,8 +310,6 @@ function decorations(
   model.expressions.forEach((expression, index) => {
     if (active.includes(index))
       ranges.push(...mathSourceHighlights(model, index));
-    const opening = state.doc.lineAt(expression.opening.from),
-      closing = state.doc.lineAt(expression.closing.to);
     if (!expression.display || !expression.editable) {
       if (!active.includes(index))
         ranges.push(
@@ -357,6 +324,8 @@ function decorations(
         );
       return;
     }
+    const opening = state.doc.lineAt(expression.opening.from),
+      closing = state.doc.lineAt(expression.closing.to);
     const rowStyle = (
       lineFrom: number,
       style: string,
@@ -494,12 +463,16 @@ export const mathPresentation = StateField.define<{
       active = value.active;
     }
     if (
-      mathContext(tr.startState) === mathContext(tr.state) &&
+      tr.startState.facet(editorBlockDisplay).math === tr.state.facet(editorBlockDisplay).math &&
       active.length === value.active.length &&
       active.every((index, n) => index === value.active[n])
-    )
-      return value;
-    if (model) mathRenders(model, mathContext(tr.startState));
+    ) {
+      const previous = mathContext(tr.startState);
+      if (model === previous) return value;
+      if (previous && model && plainBlockChange(tr))
+        return { active, decorations: value.decorations.map(tr.changes) };
+    }
+    if (model?.expressions.length) mathRenders(tr.state, model, mathContext(tr.startState));
     return { active, decorations: decorations(tr.state, active) };
   },
   provide: (field) =>

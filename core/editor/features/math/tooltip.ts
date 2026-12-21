@@ -9,7 +9,8 @@ import {
 } from "@codemirror/view";
 import type { MathRange } from "../../../markdown/mathSource";
 import { mathContext } from "./context";
-import { mathPresentation, mathRenderDOM, mathRenders } from "./presentation";
+import { mathPresentation, mathRenderDOM } from "./presentation";
+import { mathRenders } from "./renders";
 
 export function mathTooltipSpace(view: EditorView): Rect {
   const editor = view.dom.getBoundingClientRect(),
@@ -101,7 +102,7 @@ export function mathTooltipAt(view: EditorView): Tooltip | null {
         const dom = document.createElement("div");
         const content = mathRenderDOM(
           document,
-          mathRenders(model)[index],
+          mathRenders(view.state, model)[index],
           "paraflow-math-tooltip-content",
         );
         dom.className = "paraflow-math-tooltip";
