@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Updated the English and Chinese descriptions of ParaFlow and its Typora-style editing features.
+
+## 0.1.1
+
+- Restored the full README with feature examples and demo links on the Marketplace.
+
 ## 0.1.0 · First public release
 
 - Write, read, and edit Markdown source in one VS Code tab.

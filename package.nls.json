@@ -1,5 +1,5 @@
 {
-  "paraflow.description": "Write Markdown with live preview, editable tables, offline math, and source and reading views in one tab.",
+  "paraflow.description": "A Typora-style (and maybe more) editor for VS Code",
   "paraflow.openMathPreamble.title": "Open Workspace Math Macros (preamble.sty)",
   "paraflow.reloadMathPreamble.title": "Reload Workspace Math Macros",
   "paraflow.importMathPreamble.title": "Import Workspace Math Macros",

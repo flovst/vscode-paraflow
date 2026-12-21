@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-ParaFlow 把 Typora 式的 Markdown 编辑体验带到 VS Code。你可以在同一个标签页里写作、阅读和编辑源码。
+ParaFlow 是一个尝试将 Typora 中的部分功能/体验迁移到 VS Code 中的插件，比如段落控制、list 编辑、公式编辑等。
 
 ## 主要功能
 
@@ -73,7 +73,7 @@ https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
 
 ## 安装
 
-1. 在 VS Code 中按 `Ctrl+Shift+P` 打开命令面板，运行 **扩展：从 VSIX 安装…**，选择 `paraflow-0.1.0.vsix`。
+1. 在 VS Code 中按 `Ctrl+Shift+P` 打开命令面板，运行 **扩展：从 VSIX 安装…**，选择 `paraflow-0.1.2.vsix`。
 2. 打开 Markdown 文件，运行 **View: Reopen Editor With…**，选择 **ParaFlow**。如需设为该类型文件的默认编辑器，选择 **Configure default editor**。
 
 在 VS Code 设置中搜索 `@ext:flovst.paraflow` 即可查看全部选项。
