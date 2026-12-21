@@ -14,6 +14,8 @@ ParaFlow 为围栏代码块（Fenced Code Blocks）提供：
 
 <video src="../assets/videos/codeblock/create.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/b255ef02-e3bb-4482-b258-900c5c589764
+
 在 LivePreview 空行输入 ` ``` ` 加语言名称（如 ` ```typescript `）并回车即可创建代码块。创建后三反引号围栏自动隐藏，可通过代码块角落的语言标签查看或更改语法高亮语言，也可按 `Ctrl + /` 切换到 SourceMode 直接编辑围栏源码。
 
 **自动折行显示**

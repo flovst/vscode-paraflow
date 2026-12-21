@@ -14,6 +14,8 @@ ParaFlow 在实时预览（LivePreview）中将段落之间的单个源码空行
 
 <video src="../assets/videos/paragraph/paragraph.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/21717220-1f9f-4c7a-a0e4-872a2f486145
+
 默认按键行为与 Typora 保持一致：
 
 - `Enter`：插入两个换行，新建独立段落并展示段间距
@@ -24,6 +26,8 @@ ParaFlow 在实时预览（LivePreview）中将段落之间的单个源码空行
 #### 标题
 
 <video src="../assets/videos/paragraph/heading.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/811a66da-0659-4e0b-aa29-cc6e892a58a2
 
 输入 `### ` 等前缀创建标题后，标题样式在后续增删文字时保持稳定，不会因光标进出而跳回 `#` 源码字符。需要调整标题标记或层级时，可按 `Ctrl + /` 切换到源码视图（SourceMode）直接修改，再按 `Ctrl + /` 回到原位置。
 

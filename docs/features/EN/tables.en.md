@@ -8,6 +8,8 @@ ParaFlow provides Typora-style auto-sized table layout, a floating toolbar above
 
 <video src="../assets/videos/table/edit-table.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/132445f4-9213-47c7-b281-0b3b83441e6f
+
 Click any cell in LivePreview to edit a table directly:
 
 - **Automatic column sizing:** distributes column widths based on cell content, paired with theme-aware borders, header styling, and High Contrast support.
@@ -21,6 +23,8 @@ Click any cell in LivePreview to edit a table directly:
 #### HTML tables and cell merging
 
 <video src="../assets/videos/table/merge-cell.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/044fbbb4-59a6-41f0-8828-3070c0591ccd
 
 HTML tables share the same cell editing and IME composition handling as Markdown tables, while adding:
 

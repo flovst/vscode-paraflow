@@ -12,6 +12,8 @@ ParaFlow provides three views inside a single VS Code tab while delegating file 
 
 <video src="../assets/videos/views/change-view.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
+
 When focus is inside the ParaFlow document canvas, two shortcuts switch across all six view transitions in milliseconds while preserving scroll position and caret selection:
 
 | Current view | Press `Ctrl + /` | Press `Ctrl + E` |
@@ -34,6 +36,8 @@ VS Code's right status bar shows the current line/column (in LivePreview and Sou
 ## Full-source search and clipboard paste
 
 <video src="../assets/videos/views/search-and-themes.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/ebd2875d-343d-4358-8c57-26550d7a30d4
 
 - **Full-source search (`Ctrl + F`):** searches the complete underlying Markdown source across all three views (with regex, case sensitivity, and replace in editable views). Matches locate offscreen content in long files, hidden comments, folded Callouts (auto-expanded on navigation), and Markdown/HTML tables (temporarily revealing matched table source and restoring the rendered table afterward).
 - **Copy and paste:** LivePreview defaults to `smart` paste to preserve rich text and Markdown structure, whereas SourceMode defaults to `exact` plain-text paste; each view can be configured independently.

@@ -10,6 +10,8 @@ ParaFlow keeps inline Markdown syntax unobtrusive during LivePreview editing, se
 
 <video src="../assets/videos/inline/inlinecode.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/bdbbe12a-9635-4876-8ab1-59ded1e95fd9
+
 Outside the active caret span, bold (`**`), italic (`*`), strikethrough (`~~`), and inline code (`` ` ``) display purely as formatted text. Moving the caret inside a span reveals its surrounding delimiters in muted gray so you can edit boundaries accurately, then hides them again once you move on.
 
 For Markdown links, autolinks, and heading anchor links:
@@ -22,6 +24,8 @@ For Markdown links, autolinks, and heading anchor links:
 #### Images and comments
 
 <video src="../assets/videos/inline/edit-image.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/5be62dbc-8ebd-48a1-83e5-295b76406eaf
 
 Standalone relative images are centered by default with balanced paragraph spacing above and below. Click an image (or move the caret onto its line) in LivePreview to reveal its `![alt](path)` syntax for editing, then click another paragraph to return to the rendered image.
 

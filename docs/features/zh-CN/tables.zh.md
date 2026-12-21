@@ -8,6 +8,8 @@ ParaFlow 提供类似 Typora 的自动列宽排版与顶部快捷工具栏，并
 
 <video src="../assets/videos/table/edit-table.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/132445f4-9213-47c7-b281-0b3b83441e6f
+
 在 LivePreview 中点击任意单元格即可进入表格编辑：
 
 - **自动布局**：根据单元格实际内容长度动态分配列宽，并提供清晰的表头、条纹与主题边框适配（含高对比度主题）
@@ -21,6 +23,8 @@ ParaFlow 提供类似 Typora 的自动列宽排版与顶部快捷工具栏，并
 #### HTML 表格与单元格合并
 
 <video src="../assets/videos/table/merge-cell.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/044fbbb4-59a6-41f0-8828-3070c0591ccd
 
 HTML 表格保持与 Markdown 表格一致的单元格输入与中文输入法体验，并额外支持：
 

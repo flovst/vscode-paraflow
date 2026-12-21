@@ -12,6 +12,8 @@ ParaFlow 在同一个 VS Code 标签页内提供三种无缝切换的视图，�
 
 <video src="../assets/videos/views/change-view.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
+
 在 ParaFlow 正文区域内，可通过两组快捷键在三种视图之间任意往返（毫秒级原地切换，自动保留阅读位置与编辑光标）：
 
 | 当前视图 | 按 `Ctrl + /` | 按 `Ctrl + E` |
@@ -34,6 +36,8 @@ VS Code 右下角原生状态栏显示当前行列（LivePreview / SourceMode）
 ## 全文源码搜索与复制粘贴
 
 <video src="../assets/videos/views/search-and-themes.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/ebd2875d-343d-4358-8c57-26550d7a30d4
 
 - **全文源码查找（`Ctrl + F`）**：三种视图均基于完整 Markdown 源码检索（支持正则表达式、大小写敏感及编辑视图下的替换），能够准确定位长文档屏幕外内容、隐藏注释、折叠 Callout（命中时自动展开）以及 Markdown / HTML 表格（命中时临时展开表格源码高亮，离开后恢复表格预览）。
 - **复制与粘贴**：LivePreview 默认采用 `smart` 智能粘贴以保留富文本/Markdown 结构，SourceMode 默认采用 `exact` 精确纯文本粘贴；两者均可在设置中单独切换。

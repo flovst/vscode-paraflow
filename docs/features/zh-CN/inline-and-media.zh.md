@@ -10,6 +10,8 @@ ParaFlow 在实时预览中弱化管理行内 Markdown 标记，并提供符合�
 
 <video src="../assets/videos/inline/inlinecode.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/bdbbe12a-9635-4876-8ab1-59ded1e95fd9
+
 光标未进入加粗（`**`）、斜体（`*`）、删除线（`~~`）或行内代码（`` ` ``）时，直接呈现干净的排版文本；当光标移入对应片段时，外侧源码符号以浅灰色柔和显露，便于精确增删边界，离开后立即收起。
 
 对于 Markdown 链接、自动链接与标题锚点链接：
@@ -22,6 +24,8 @@ ParaFlow 在实时预览中弱化管理行内 Markdown 标记，并提供符合�
 #### 图片与注释
 
 <video src="../assets/videos/inline/edit-image.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/5be62dbc-8ebd-48a1-83e5-295b76406eaf
 
 独立成段的本地相对路径图片默认在正文中居中渲染，并与下方正文保持自然的排版留白。点击图片（或将光标移入图片行）即可临时显示 `![alt](path)` 源码以修改说明文字或路径，点击其它段落后立即恢复图片显示。
 

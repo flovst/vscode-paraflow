@@ -18,11 +18,15 @@ For HTML blocks, alongside [HTML tables](tables.en.md), ParaFlow also supports l
 
 <video src="../assets/videos/quotes-and-callouts/create-quote.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/9cef7668-1123-47f9-b341-5a07f16fc4b2
+
 Type `> ` on an empty line to start a blockquote; press `Enter` to continue adding lines or paragraphs inside the quote, or press `Enter` / `Backspace` on an empty quote line to exit. Switch to SourceMode (`Ctrl + /`) and change the first line to a header such as `> [!note] Title`, then press `Ctrl + /` to render it as a Callout.
 
 **Editing inside containers and folding**
 
 <video src="../assets/videos/quotes-and-callouts/edit-callout.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/433084b8-3219-4da4-845b-f6998cfb6f2a
 
 Callouts can combine multiple paragraphs and nested lists. For collapsible Callouts marked with `+` or `-` (such as `> [!warning]- Title`), click the header toggle to expand or collapse the body; searching with `Ctrl + F` also expands folded Callouts automatically when a match is inside.
 
@@ -35,6 +39,8 @@ Callouts show a vertical bar on the left by default. In Settings, you can switch
 #### HTML `<details>` collapsible blocks
 
 <video src="../assets/videos/html/details.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/e328354b-a22e-40ea-a629-9d52786a0a82
 
 ParaFlow renders contiguous `<details>` and `<summary>` HTML blocks with interactive folding in LivePreview. Hovering over a `<details>` block highlights its container bounds softly; click the body (or press `F2` / `Ctrl + Click` the `<summary>` header) to reveal and edit the HTML source inline, then click outside to restore the rendered widget.
 

@@ -14,6 +14,8 @@ ParaFlow enhances fenced code blocks with:
 
 <video src="../assets/videos/codeblock/create.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/b255ef02-e3bb-4482-b258-900c5c589764
+
 Type ` ``` ` followed by a language identifier (such as ` ```typescript `) and press `Enter` on an empty line in LivePreview to create a fenced code block. Once created, the triple-backtick fences stay hidden so you can edit code without breaking the block boundaries; use the language label in the corner to inspect or change the language, or press `Ctrl + /` to edit raw fences directly in SourceMode.
 
 **Word wrap**

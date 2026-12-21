@@ -8,6 +8,8 @@ ParaFlow renders inline and display math offline with bundled KaTeX styles and f
 
 <video src="../assets/videos/math/edit-math.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/fd78f7bd-c333-46cd-90de-64f63b0bd5fc
+
 In LivePreview, move the caret into `$...$` or click a `$$...$$` block to edit its LaTeX source. Switch to SourceMode with `Ctrl+/` to edit the delimiters. In ReadingView (`Ctrl+E`), use `Ctrl+F` to search the underlying source.
 
 ## Settings

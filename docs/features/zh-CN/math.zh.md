@@ -8,6 +8,8 @@ ParaFlow 使用内置 KaTeX 样式和字体离线渲染行内公式与公式块�
 
 <video src="../assets/videos/math/edit-math.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/fd78f7bd-c333-46cd-90de-64f63b0bd5fc
+
 在实时预览中，将光标移入 `$...$` 或单击 `$$...$$` 公式块即可编辑 LaTeX 源码。按 `Ctrl+/` 切换到源码视图可修改定界符。在阅读视图（`Ctrl+E`）中，按 `Ctrl+F` 可检索公式源码。
 
 ## 设置

@@ -6,45 +6,59 @@ ParaFlow brings Typora-style Markdown editing to VS Code. Write, read, and edit 
 
 ## Main features
 
-### Paragraphs · [Watch demo](docs/features/assets/videos/paragraph/paragraph.mp4)
+### Paragraphs
 
 <video src="docs/features/assets/videos/paragraph/paragraph.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/21717220-1f9f-4c7a-a0e4-872a2f486145
+
 A blank line adds space between paragraphs. Extra blank lines stay editable.
 
-### Lists · [Watch demo](docs/features/assets/videos/list/edit-list.mp4)
+### Lists
 
 <video src="docs/features/assets/videos/list/edit-list.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/25828932-86f3-48bc-a9c2-c63bbea87d48
+
 Use `Enter` to add a list item and `Tab` or `Shift+Tab` to change its level. This works for task lists too.
 
-### Tables · [Watch demo](docs/features/assets/videos/table/edit-table.mp4)
+### Tables
 
 <video src="docs/features/assets/videos/table/edit-table.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/132445f4-9213-47c7-b281-0b3b83441e6f
+
 Use the toolbar to align cells or insert rows and columns. In HTML tables, drag to select cells, then merge or split them.
 
-### Quotes and Callouts · [Watch demo](docs/features/assets/videos/quotes-and-callouts/create-quote.mp4)
+### Quotes and Callouts
 
 <video src="docs/features/assets/videos/quotes-and-callouts/create-quote.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/9cef7668-1123-47f9-b341-5a07f16fc4b2
+
 ParaFlow adds `>` when you start a new line in a quote. Fold and expand Callouts with a click.
 
-### Math · [Watch demo](docs/features/assets/videos/math/edit-math.mp4)
+### Math
 
 <video src="docs/features/assets/videos/math/edit-math.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/fd78f7bd-c333-46cd-90de-64f63b0bd5fc
+
 Preview math offline with KaTeX. [Reuse macros, number equations, and reference them by label](docs/features/EN/math.en.md).
 
-### Code blocks · [Watch demo](docs/features/assets/videos/codeblock/create.mp4)
+### Code blocks
 
 <video src="docs/features/assets/videos/codeblock/create.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/b255ef02-e3bb-4482-b258-900c5c589764
+
 Show line numbers, wrap long lines, and click the language label to change syntax highlighting.
 
-### Reading and Source views · [Watch demo](docs/features/assets/videos/views/change-view.mp4)
+### Reading and Source views
 
 <video src="docs/features/assets/videos/views/change-view.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
 
 Press `Ctrl+E` to toggle reading view or `Ctrl+/` to toggle source view.
 

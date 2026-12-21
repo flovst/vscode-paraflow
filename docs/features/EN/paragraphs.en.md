@@ -14,6 +14,8 @@ You can also adjust first-line indentation, paragraph spacing, and `<br>` break 
 
 <video src="../assets/videos/paragraph/paragraph.mp4" controls=""></video>
 
+https://github.com/user-attachments/assets/21717220-1f9f-4c7a-a0e4-872a2f486145
+
 Default keyboard behavior matches Typora:
 
 - **Enter:** insert two newlines to start a separate paragraph with paragraph spacing.
@@ -24,6 +26,8 @@ A single blank source line serves purely as layout spacing so vertical arrow nav
 #### Headings
 
 <video src="../assets/videos/paragraph/heading.mp4" controls=""></video>
+
+https://github.com/user-attachments/assets/811a66da-0659-4e0b-aa29-cc6e892a58a2
 
 Once a heading is created (for example with `### `), its typography stays stable during subsequent editing instead of jumping back to raw `#` markers whenever the caret enters the line. To inspect or change the heading markers directly, press `Ctrl + /` to switch to SourceMode and `Ctrl + /` again to return.
 
