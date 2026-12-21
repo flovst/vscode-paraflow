@@ -15,6 +15,7 @@ const coreBuild = await build({
   define: { searchIcons: JSON.stringify(codicons) },
 });
 const hostBuilds = await Promise.all([
+  build({ entryPoints: ['build/mermaid-stage.ts'], outfile: 'dist/mermaid.js', bundle: true, platform: 'browser', format: 'iife', globalName: 'ParaFlowDiagrams', minify: true, target: 'es2022', metafile: true, logLevel: 'info' }),
   build({ entryPoints: ['src/extension/extension.ts'], outfile: 'dist/extension.cjs', bundle: true, platform: 'node', format: 'cjs', external: ['vscode'], target: 'node20', sourcemap: 'external', metafile: true, logLevel: 'info' }),
   build({ entryPoints: ['src/webview/main.ts'], outfile: 'dist/webview.js', bundle: true, platform: 'browser', format: 'iife', target: 'es2022', sourcemap: 'external', metafile: true, logLevel: 'info' }),
 ]);

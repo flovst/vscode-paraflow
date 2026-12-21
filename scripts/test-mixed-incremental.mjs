@@ -7,6 +7,7 @@ import { Window } from 'happy-dom';
 const bundle = await build({
   stdin: { resolveDir: process.cwd(), contents: `
     export { EditorView } from '@codemirror/view';
+    export { forceParsing } from '@codemirror/language';
     export { createMathMarkdownSupport } from './core/markdown/mathGrammar';
     export { plainBlockChange } from './core/editor/plainBlockChange';
     export { mathBodyText } from './core/markdown/mathSource';
@@ -39,7 +40,12 @@ const extensions = [
   e.createStructuredListPresentationExtension((_view, position) => { toggles.push(position); return true; }),
   e.createQuotePresentationExtension(),
 ];
-const mount = doc => new e.EditorView({ doc, extensions, parent: w.document.body });
+function mount(doc) {
+  const view = new e.EditorView({ doc, extensions, parent: w.document.body });
+  // The reuse assertion needs the entire initial tree, even on a cold parser.
+  assert.ok(e.forceParsing(view, doc.length, 1500));
+  return view;
+}
 function snapshot(state) {
   const math = e.mathContext(state);
   const { model: quotes, excluded } = e.quoteContext(state);
@@ -64,6 +70,14 @@ function snapshot(state) {
     renders: e.mathRenders(state, math).map(render => [render.source, render.html]),
   };
 }
+// The initial language viewport ends before these formulas. The math model
+// already has the full tree when it publishes its first line decorations.
+const late = mount('p'.repeat(3200) + '\n\n> $$\n> x\n> $$\n\n- $$\n  y\n  $$');
+const styles = snapshot(late.state).ranges.filter(row => row[2] === 'paraflow-math-block').map(row => row[3]);
+assert.equal(styles.length, 2);
+assert.match(styles[0], /--paraflow-quote-rail-images:linear-gradient/);
+assert.match(styles[1], /--paraflow-container-padding:calc\(2px \+ calc\(1em \+ \.5em\)\)/);
+late.destroy();
 const view = mount([
   'Intro $a$ with **bold** words and $b$.', '', '- [ ] task', '  - child', '',
   '> 1. parent', '>    > nested', '', '> [!note] Heading', '> Content', '',

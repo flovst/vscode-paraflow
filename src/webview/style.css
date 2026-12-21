@@ -142,6 +142,8 @@ body.vscode-high-contrast-light .paraflow-reading ::selection { background: var(
 /* The Webview host supplies generic code colors; content must own its palette. */
 #editor .paraflow-reading :is(pre, code) { color: var(--paraflow-foreground); }
 #editor .paraflow-reading pre.paraflow-reading-code { padding: 8px 0; }
+#editor .paraflow-reading pre.paraflow-rendered-diagram { background: transparent; border-color: transparent; }
+#editor .paraflow-rendered-diagram .paraflow-reading-code-scroll { display: none; }
 #editor .paraflow-reading pre.paraflow-reading-code code { padding: 0; }
 :root[data-paraflow-color-scheme][data-paraflow-theme="newsprint"] { --paraflow-document-width: 580px; --paraflow-block-gap: 1.5em; --paraflow-body-paragraph-gap: 1.5em; --paraflow-list-row-padding: .25em; --paraflow-table-cell-padding: 4px 8px; --paraflow-table-border: transparent; }
 :root[data-paraflow-color-scheme][data-paraflow-theme="night"] { --paraflow-document-width: 854px; --paraflow-block-gap: 1.25em; --paraflow-list-row-padding: .25em; --paraflow-table-cell-padding: 5px 10px; --paraflow-table-border: #474d54; --paraflow-code-background: #333; }
@@ -207,3 +209,16 @@ body[data-marker=square] #editor .paraflow-list-bullet { background:currentColor
 body[data-marker=disc] #editor article ul {list-style-type:disc}
 body[data-marker=circle] #editor article ul {list-style-type:circle}
 body[data-marker=square] #editor article ul {list-style-type:square}
+#editor .cm-tooltip.paraflow-wiki-completions {
+  font: 13px/1.6 var(--vscode-font-family, sans-serif);
+  color: var(--vscode-editorSuggestWidget-foreground, var(--vscode-foreground));
+  background: var(--vscode-editorSuggestWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorSuggestWidget-border, var(--vscode-contrastBorder));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+#editor .paraflow-wiki-completions li { padding: 2px 8px; }
+#editor .paraflow-wiki-completions li[aria-selected] {
+  color: var(--vscode-editorSuggestWidget-selectedForeground);
+  background: var(--vscode-editorSuggestWidget-selectedBackground);
+}
+#editor .paraflow-wiki-completions .cm-completionDetail { margin-left: 1.2em; font-style: normal; opacity: .8; }

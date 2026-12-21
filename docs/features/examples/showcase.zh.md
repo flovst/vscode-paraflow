@@ -19,6 +19,8 @@ tags:
 
 链接示例：[中文文档索引](../../README.zh.md)、[跳转到表格](#markdown-与-html-表格)、[ParaFlow 仓库](https://github.com/flovst/vscode-paraflow)。默认单击编辑链接源码，`Ctrl+单击` 打开目标。
 
+用 Wiki 链接跳到[[#代码块|本页示例]]或[[showcase.en#Lists and tasks|英文版列表示例]]。
+
 ## 标题与换行
 
 ### 三级标题
@@ -83,6 +85,11 @@ interface EditorStats {
 
 const sample: EditorStats = { characters: 620, words: 185, lines: 128, minutes: 2 };
 ```
+
+~~~mermaid
+flowchart LR
+  A[草稿] --> B[审阅] --> C[定稿]
+~~~
 
 ## Markdown 与 HTML 表格
 

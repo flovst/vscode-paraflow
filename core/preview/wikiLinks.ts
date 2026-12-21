@@ -5,10 +5,8 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import {
-  normalizeRelativeNotePath,
-  type PathPolicy,
-} from "../note-root/pathPolicy";
+import { parseTarget, basename, type WikiIndex } from "./wikiIndex";
+export { createWikiIndex, type WikiIndex, type WikiCandidate, type WikiResolution } from "./wikiIndex";
 
 export interface WikiLinkToken {
   from: number;
@@ -17,59 +15,6 @@ export interface WikiLinkToken {
   heading?: string;
   alias?: string;
   displayText: string;
-}
-
-export interface WikiCandidate {
-  noteId: string;
-  relativePath: string;
-}
-
-export type WikiResolution =
-  | ({ kind: "ready"; heading?: string } & WikiCandidate)
-  | { kind: "fragment"; fragment: string }
-  | { kind: "missing" }
-  | {
-      kind: "ambiguous";
-      candidates: readonly WikiCandidate[];
-      heading?: string;
-    };
-
-export interface WikiIndex {
-  resolve(target: string): WikiResolution;
-  insertionTarget(noteId: string): string;
-}
-
-interface ParsedTarget {
-  target: string;
-  heading?: string;
-}
-
-interface IndexedNote extends WikiCandidate {
-  pathWithoutExtension: string;
-  basename: string;
-  basenameKey: string;
-}
-
-function parseTarget(source: string): ParsedTarget | undefined {
-  const headingSeparator = source.indexOf("#");
-  const target =
-    headingSeparator === -1 ? source : source.slice(0, headingSeparator);
-  const heading =
-    headingSeparator === -1 ? undefined : source.slice(headingSeparator + 1);
-
-  if (
-    (target.trim().length === 0 &&
-      (target.length !== 0 || heading === undefined)) ||
-    heading?.trim().length === 0 ||
-    (heading?.startsWith("^") && !/^\^[A-Za-z0-9-]+$/.test(heading))
-  ) {
-    return undefined;
-  }
-  return heading === undefined ? { target } : { target, heading };
-}
-
-function basename(target: string): string {
-  return target.slice(target.lastIndexOf("/") + 1);
 }
 
 const wikiMarkdownEscapes = /\\([\\*_`<>&~])/g;
@@ -330,152 +275,6 @@ export function wikiDisplayMap(
   }
   appendRange(cursor, base.text.length);
   return { text: decodedText, source: base.source, pieces: decodedPieces };
-}
-
-function compareCodePoints(left: string, right: string): number {
-  const leftPoints = [...left];
-  const rightPoints = [...right];
-  const length = Math.min(leftPoints.length, rightPoints.length);
-  for (let index = 0; index < length; index += 1) {
-    const leftPoint = leftPoints[index]?.codePointAt(0) ?? 0;
-    const rightPoint = rightPoints[index]?.codePointAt(0) ?? 0;
-    if (leftPoint !== rightPoint) {
-      return leftPoint - rightPoint;
-    }
-  }
-  return leftPoints.length - rightPoints.length;
-}
-
-function removeMarkdownExtension(value: string, policy: PathPolicy): string {
-  const comparable = policy.caseSensitive ? value : value.toLowerCase();
-  return comparable.endsWith(".md") ? value.slice(0, -3) : value;
-}
-
-function targetKey(target: string, policy: PathPolicy): string | undefined {
-  const normalized = normalizeRelativeNotePath(target, policy);
-  if (!normalized.ok) {
-    return undefined;
-  }
-  return normalized.value.pathKey;
-}
-
-function appendToIndex(
-  index: Map<string, WikiCandidate[]>,
-  key: string,
-  candidate: WikiCandidate,
-): void {
-  const entries = index.get(key);
-  if (entries === undefined) {
-    index.set(key, [candidate]);
-    return;
-  }
-  entries.push(candidate);
-}
-
-function withHeading<T extends WikiResolution>(
-  resolution: T,
-  heading: string | undefined,
-): T {
-  return heading === undefined ? resolution : { ...resolution, heading };
-}
-
-export function createWikiIndex(
-  records: readonly { noteId: string; relativePath: string; state: string }[],
-  policy: PathPolicy,
-): WikiIndex {
-  const pathIndex = new Map<string, WikiCandidate[]>();
-  const basenameIndex = new Map<string, WikiCandidate[]>();
-  const notesById = new Map<string, IndexedNote>();
-
-  for (const record of records) {
-    if (record.state !== "ready") {
-      continue;
-    }
-
-    const normalized = normalizeRelativeNotePath(record.relativePath, policy);
-    if (!normalized.ok) {
-      throw new Error(`Invalid ready note path: ${record.relativePath}`);
-    }
-
-    const pathWithoutExtension = removeMarkdownExtension(
-      record.relativePath.replaceAll("\\", "/").normalize("NFC"),
-      policy,
-    );
-    const pathKey = removeMarkdownExtension(normalized.value.pathKey, policy);
-    const basenameValue = basename(pathWithoutExtension);
-    const basenameKey = targetKey(basenameValue, policy);
-    if (basenameKey === undefined) {
-      throw new Error(`Invalid ready note basename: ${record.relativePath}`);
-    }
-
-    const candidate = {
-      noteId: record.noteId,
-      relativePath: record.relativePath,
-    };
-    appendToIndex(pathIndex, pathKey, candidate);
-    appendToIndex(basenameIndex, basenameKey, candidate);
-    notesById.set(record.noteId, {
-      ...candidate,
-      pathWithoutExtension,
-      basename: basenameValue,
-      basenameKey,
-    });
-  }
-
-  const sortCandidates = (entries: WikiCandidate[]): void => {
-    entries.sort(
-      (left, right) =>
-        compareCodePoints(left.relativePath, right.relativePath) ||
-        compareCodePoints(left.noteId, right.noteId),
-    );
-  };
-  for (const entries of pathIndex.values()) {
-    sortCandidates(entries);
-  }
-  for (const entries of basenameIndex.values()) {
-    sortCandidates(entries);
-  }
-
-  function resolve(targetSource: string): WikiResolution {
-    const parsed = parseTarget(targetSource);
-    if (parsed === undefined) {
-      return { kind: "missing" };
-    }
-    if (parsed.target === "") {
-      return { kind: "fragment", fragment: parsed.heading! };
-    }
-
-    const key = targetKey(parsed.target, policy);
-    if (key === undefined) {
-      return { kind: "missing" };
-    }
-    const index = parsed.target.includes("/") ? pathIndex : basenameIndex;
-    const candidates =
-      index.get(key) ?? index.get(removeMarkdownExtension(key, policy));
-    if (candidates === undefined || candidates.length === 0) {
-      return { kind: "missing" };
-    }
-    if (candidates.length === 1) {
-      return withHeading({ kind: "ready", ...candidates[0] }, parsed.heading);
-    }
-    return withHeading(
-      { kind: "ambiguous", candidates: [...candidates] },
-      parsed.heading,
-    );
-  }
-
-  return {
-    resolve,
-    insertionTarget(noteId) {
-      const note = notesById.get(noteId);
-      if (note === undefined) {
-        throw new Error(`Unknown ready Wiki note: ${noteId}`);
-      }
-      return basenameIndex.get(note.basenameKey)?.length === 1
-        ? note.basename
-        : note.pathWithoutExtension;
-    },
-  };
 }
 
 function assertWikiPart(value: string, name: string): void {

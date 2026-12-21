@@ -6,25 +6,49 @@ export type MermaidPreviewRenderer = (
 export const isMermaidLanguage = (language: string | undefined) =>
   language?.toLowerCase() === "mermaid";
 
-export async function createMermaidImage(
-  document: Document,
+const repaint = new WeakMap<HTMLElement, () => void>();
+const observing = new WeakSet<Document>();
+
+function darkTheme(doc: Document) {
+  const scheme = doc.documentElement.dataset.paraflowColorScheme;
+  if (scheme) return scheme === "dark";
+  const classes = doc.body.classList;
+  return classes.contains("vscode-dark") || classes.contains("vscode-high-contrast");
+}
+
+/** Share one theme observer per Webview. Removed widgets are weakly held. */
+export function paintMermaid(
+  output: HTMLElement,
   render: MermaidPreviewRenderer,
   source: string,
-): Promise<HTMLImageElement | null> {
-  const window = document.defaultView!;
-  const scheme = window.getComputedStyle(
-    document.documentElement!,
-  )!.colorScheme;
-  const dark =
-    scheme === "dark" ||
-    (scheme !== "light" &&
-      window.matchMedia("(prefers-color-scheme: dark)")!.matches);
-  const uri = await render(source, dark);
-  if (!uri) return null;
-  const image = document.createElement("img");
-  image.alt = "Mermaid";
-  image.src = uri;
-  return image;
+  update: (image: HTMLImageElement | null) => void,
+) {
+  const doc = output.ownerDocument;
+  if (!observing.has(doc)) {
+    let dark = darkTheme(doc);
+    const observer = new doc.defaultView!.MutationObserver(() => {
+      if (dark === darkTheme(doc)) return;
+      dark = !dark;
+      for (const node of doc.querySelectorAll<HTMLElement>(".paraflow-mermaid-preview"))
+        repaint.get(node)?.();
+    });
+    observer.observe(doc.body, { attributeFilter: ["class"] });
+    observer.observe(doc.documentElement, { attributeFilter: ["data-paraflow-color-scheme"] });
+    observing.add(doc);
+  }
+  const draw = async () => {
+    const dark = darkTheme(doc);
+    const uri = await render(source, dark).catch(() => null);
+    if (repaint.get(output) !== draw || !output.isConnected || dark !== darkTheme(doc)) return;
+    if (!uri) return update(null);
+    const image = doc.createElement("img");
+    image.alt = "Mermaid";
+    image.src = uri;
+    update(image);
+  };
+  repaint.set(output, draw);
+  void draw();
+  return () => repaint.delete(output);
 }
 
 export const MERMAID_PREVIEW_CSS = `

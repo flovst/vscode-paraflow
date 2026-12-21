@@ -9,6 +9,10 @@ import { validCheckpoint } from '../shared/input-recovery';
 import { renderWebview } from '../shared/webview-html';
 import { hostCommands, isHostCommand, validateEdit, type ClientMessage, type Snapshot } from '../shared/sync';
 import { documentSource } from './document-source';
+import { WorkspaceWiki } from './wiki';
+import { isAttachmentRequest } from '../shared/attachments';
+import { saveAttachments } from './attachments';
+import { contextActions, type ContextCommand } from '../shared/context';
 
 export const viewType = 'paraflow.editor';
 // Development-host experiment only; not a user-facing search preference.
@@ -31,12 +35,14 @@ export function activate(context: vscode.ExtensionContext) {
     testCompare: (uri: string) => provider.testEdit(uri, undefined, 0, false, undefined, true),
     testInput: (uri: string, phase: string, text: string) => provider.testEdit(uri, undefined, 0, false, { phase, text }),
     testInputFiles: (uri: string) => new InputRecoveryFiles(context.storageUri ?? context.globalStorageUri, vscode.Uri.parse(uri)).list(),
+    testWiki: (uri: string, query: string) => provider.wiki.search(vscode.Uri.parse(uri), query),
   } : {}) };
 }
 
 class ParaFlowProvider implements vscode.CustomTextEditorProvider {
   readonly status = new Map<vscode.WebviewPanel, { uri: string; mounted: boolean; errors: string[]; pendingFragment: string }>();
   readonly modes: ModeStatus;
+  readonly wiki = new WorkspaceWiki();
   private readonly preambles: MathPreambles;
   private queues = new Map<string, Promise<void>>();
   private origins = new Map<string, { id: string; panel: vscode.WebviewPanel; expected: string }>();
@@ -102,7 +108,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
     });
     this.preambles.register(context, () => this.modes.active()?.document.uri);
     this.statusBar.name = 'ParaFlow 选区';
-    context.subscriptions.push(this.statusBar);
+    context.subscriptions.push(this.statusBar, this.wiki);
     context.subscriptions.push(vscode.commands.registerCommand('paraflow.recoverInput', async () => {
       const entry = [...this.status].find(([panel]) => panel.active);
       if (entry) await new InputRecoveryFiles(context.storageUri ?? context.globalStorageUri, vscode.Uri.parse(entry[1].uri)).show();
@@ -124,6 +130,19 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
     for (const name of ['openExternal','exportCopy']) {
       context.subscriptions.push(vscode.commands.registerCommand('paraflow.' + name, () =>
         this.openDocument(name === 'exportCopy').catch(error => vscode.window.showErrorMessage('ParaFlow · ' + error.message))));
+    }
+    for (const action of contextActions) {
+      context.subscriptions.push(vscode.commands.registerCommand('paraflow.context.' + action, async menu => {
+        const panel = this.modes.active()?.panel;
+        if (!panel || typeof menu?.pfMenuId !== 'string') return;
+        const document = this.modes.panels.get(panel)!.document;
+        const version = document.version;
+        const argument = action === 'change-callout' ? await vscode.window.showQuickPick(
+          ['note', 'tip', 'info', 'warning', 'important', 'caution', 'question', 'example', 'quote', 'danger', 'success', 'abstract', 'bug', 'failure', 'todo'],
+          { placeHolder: vscode.env.language.startsWith('zh') ? '选择 Callout 类型' : 'Select a callout type' }) : undefined;
+        if (!panel.active || document.isClosed || version !== document.version) return;
+        await panel.webview.postMessage({ type: 'contextCommand', id: menu.pfMenuId, action, argument } satisfies ContextCommand);
+      }));
     }
     for (const command of [...hostCommands, 'find']) {
       context.subscriptions.push(vscode.commands.registerCommand(`paraflow.${command}`, async () => {
@@ -191,6 +210,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       const origin = this.origins.get(key);
       void publish(origin?.panel === panel && documentSource(document).text === origin.expected ? { ack: origin.id } : {});
     });
+    let navigation = 0;
     const messages = webview.onDidReceiveMessage((message: unknown) => {
       if (!message || typeof message !== 'object') return;
       const m = message as ClientMessage;
@@ -327,8 +347,32 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
           else await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
           await webview.postMessage({ type: 'recovered', id: m.id });
         })().catch(error => void vscode.window.showErrorMessage(`ParaFlow 草稿恢复失败：${String(error)}`));
+      } else if (m.type === 'attachmentWarning' && typeof m.message === 'string') {
+        void vscode.window.showWarningMessage('ParaFlow · ' + m.message);
+      } else if (m.type === 'attach' && isAttachmentRequest(m)) {
+        void (async () => {
+          if (!vscode.workspace.isTrusted || document.isUntitled || document.uri.scheme !== 'file' ||
+              document.isClosed || modeState.mode === 'ReadingView') {
+            throw new Error(vscode.env.language.startsWith('zh')
+              ? '请在受信任的工作区中打开已保存的本地笔记。'
+              : 'Open a saved local note in a trusted workspace.');
+          }
+          return saveAttachments(document.uri.fsPath, m.files, m.paste);
+        })().catch(error => ({ markdown: '', errors: [String(error)] })).then(result => {
+          if (this.status.has(panel)) void webview.postMessage({ type: 'attached', id: m.id, ...result });
+        });
+      } else if (m.type === 'wikiSearch' && typeof m.query === 'string' && Number.isSafeInteger(m.id)) {
+        void this.wiki.search(document.uri, m.query).catch(error => {
+          console.warn('ParaFlow Wiki', error);
+          return [];
+        }).then(items => { if (this.status.has(panel)) void webview.postMessage({ type: 'wikiResults', id: m.id, items }); });
       } else if (m.type === 'openLink' && typeof m.href === 'string') {
-        void this.openLink(document.uri, m.href).catch(error => vscode.window.showErrorMessage(`ParaFlow: ${String(error)}`));
+        const token = ++navigation;
+        const current = () => navigation === token && panel.active && this.status.has(panel);
+        const operation = m.wiki
+          ? this.wiki.choose(document.uri, m.href, current).then(match => match && this.openResource(match.uri, match.anchor))
+          : this.openLink(document.uri, m.href);
+        void operation.catch(error => vscode.window.showErrorMessage('ParaFlow · ' + String(error)));
       } else if (m.type === 'error' && typeof m.message === 'string') {
         state.errors.push(m.message);
         console.error('ParaFlow Webview:', m.message, typeof m.stack === 'string' ? m.stack : '');
@@ -356,7 +400,9 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
     if (/^[a-z][a-z\d+.-]*:/i.test(href)) throw new Error('This link scheme is not supported.');
     const [relative, fragment] = href.split('#', 2);
     const uri = relative ? vscode.Uri.joinPath(base, '..', decodeURIComponent(relative)) : base;
-    const anchor = decodeURIComponent(fragment ?? '');
+    await this.openResource(uri, decodeURIComponent(fragment ?? ''));
+  }
+  private async openResource(uri: vscode.Uri, anchor: string) {
     // A fragment identifies a position, not a second copy of an open document.
     const key = uri.with({ fragment: '' }).toString();
     for (const [panel, { document }] of this.modes.panels) {

@@ -119,7 +119,8 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  await vscode.window.tabGroups.close(origin);
  assert.equal(api.modeStatus().mode,undefined,'opening an ordinary copy then closing origin never transfers eligibility');
  const other=vscode.Uri.joinPath(root,'mode-other.md');await vscode.workspace.fs.writeFile(other,Buffer.from('Only three words'));
- await vscode.commands.executeCommand('vscode.openWith',other,'paraflow.editor');
+ // Pin the comparison fixture to a known group after opening and closing splits.
+ await vscode.commands.executeCommand('vscode.openWith',other,'paraflow.editor',{viewColumn:vscode.ViewColumn.One,preview:false});
  await waitFor(()=>api.modeStatus().uri===other.toString() && api.modeStatus().statistics==='3 Words','new file statistics and automatic English metric');
  await waitFor(()=>api.editorStatus().some((s:any)=>s.uri===other.toString() && s.mounted),'comparison fixture mounted');
  await api.testCompare(other.toString());

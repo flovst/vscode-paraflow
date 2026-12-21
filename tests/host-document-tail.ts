@@ -20,6 +20,16 @@ export async function testDocumentTail(api: any, root: vscode.Uri, waitFor: (f: 
     }
   }
   await vscode.commands.executeCommand('paraflow.live');
+  await replace('- First\n- Second\n  - Nested level 2\n    - Nested level 3');
+  for (const [key, shift, depth] of [['Enter', false, 2], ['Tab', true, 1], ['Tab', false, 2]] as const) {
+    const state = await action({markers:true, position:doc.getText().length, key, shift});
+    console.log('LIST MARKERS', key, shift, JSON.stringify(state.markers));
+    assert.deepEqual(state.markers.map((m: {depth:number}) => m.depth), [0,0,1,2,depth]);
+    for (const {width,height} of state.markers) {
+      assert.ok(width > 2 && Math.abs(width-height) < 0.04, 'equal marker dimensions');
+      assert.ok(Math.abs(width-Math.round(width)) < 0.04, 'bullet diameter is a whole number of device pixels');
+    }
+  }
   const quote = (text: string) => text.replace(/^/gm, '> ');
   const callout = (text: string) => '> [!note] Lists\n' + quote(text);
   const nestedFence = '- parent\n\n  ~~~\n  code\n  ~~~\n\n';

@@ -2,11 +2,11 @@
 
 [Documentation](../../README.md) · [中文](../zh-CN/inline-and-media.zh.md)
 
-ParaFlow keeps inline Markdown syntax unobtrusive during LivePreview editing, separates link editing from link navigation, and supports click-to-edit centered images and comment visibility rules.
+LivePreview reveals the Markdown around the caret so you can edit links, images and formatting in place.
 
 ## Use
 
-#### Inline formatting and links
+### Inline formatting and links
 
 <video src="../assets/videos/inline/inlinecode.mp4" controls=""></video>
 
@@ -21,7 +21,25 @@ For Markdown links, autolinks, and heading anchor links:
 - **`Shift + Click` / drag:** extends text selection normally.
 - In ReadingView (`Ctrl + E`), a plain click navigates directly to the link target.
 
-#### Images and comments
+## Workspace Wiki links
+
+Open a workspace folder and type `[[` in LivePreview or SourceMode. Type part of a note name, choose a suggestion with the arrow keys and press `Enter` or `Tab`. Use `Esc` to dismiss the list. Type `#` inside the brackets to choose a heading.
+
+| Markdown | Destination |
+| --- | --- |
+| `[[Plan]]` | A note named Plan in the current workspace folder |
+| `[[Research/Plan#Scope\|project scope]]` | The Scope heading in Research/Plan, displayed as “project scope” |
+| `[[#Summary]]` | The Summary heading in this note |
+
+Use `Ctrl+Click` (`Cmd+Click` on macOS) in either editor or click in ReadingView. If several notes match, choose a path from the list. Suggestions include the path when needed. Each workspace folder has its own index of `.md` and `.markdown` files.
+
+## Attachments
+
+In a trusted workspace, paste a screenshot or drop files into a saved local note. For `Plan.md`, ParaFlow creates `Plan.assets` alongside the note. Screenshots receive a timestamp. Dropped files keep their names, with a number added on collision, such as `draft 1.pdf`.
+
+Images appear as Markdown images. Other files appear as relative links. Undo removes the inserted Markdown and keeps the files.
+
+## Images and comments
 
 <video src="../assets/videos/inline/edit-image.mp4" controls=""></video>
 

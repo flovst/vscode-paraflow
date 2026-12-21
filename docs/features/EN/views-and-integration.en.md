@@ -33,6 +33,12 @@ VS Code's right status bar shows the current line/column (in LivePreview and Sou
 - **Statistics:** computed from the full Markdown source and cached per document version. In `auto` mode, documents containing Han characters display non-whitespace character counts, while alphabetic documents display word counts; the menu lists estimated reading minutes, source lines, words, and characters simultaneously. Non-empty selections display as `selection / total unit`.
 - **Display mode:** marks the active view and shortcuts for one-click switching.
 
+## Context menu
+
+Right-click the document in LivePreview or SourceMode. Use **Text Formatting** to style the selection, **Paragraph Formatting** to change headings, lists and quotes, or **Insert** to add a link, table, code block or math block.
+
+Right-click a link or image to open it or copy its address. A code block offers **Copy Code**. In LivePreview, right-click a Callout to change its type or toggle a foldable Callout. Table cells keep their own row, column and alignment actions.
+
 ## Full-source search and clipboard paste
 
 <video src="../assets/videos/views/search-and-themes.mp4" controls=""></video>
@@ -46,7 +52,7 @@ https://github.com/user-attachments/assets/ebd2875d-343d-4358-8c57-26550d7a30d4
 
 - **Set as default Markdown editor:** click the **Text Editor / ParaFlow** dropdown on the right side of the breadcrumb bar (or run **View: Reopen Editor With…**) and select **Set Default for '\*.md'**.
   ![Set ParaFlow as default Markdown editor](../assets/images/default-editor-picker.png)
-- **Save, undo history, and conflict protection:** `Ctrl + S`, `Ctrl + Z`, and `Ctrl + Y` / `Ctrl + Shift + Z` bridge directly to VS Code's native save lifecycle and undo stack, respecting your `files.autoSave` setting. If an external change creates a concurrent version conflict, ParaFlow pauses editing rather than overwriting silently, saves your draft copy, and opens VS Code's native Diff editor to compare changes.
+- Use `Ctrl + S` to save, `Ctrl + Z` to undo and `Ctrl + Y` or `Ctrl + Shift + Z` to redo. ParaFlow follows `files.autoSave`. If a file changes elsewhere while you edit it, compare the draft with the file or save a copy of the draft.
 - **Unfinished IME recovery:** if a window closes mid-composition before the OS emits `compositionend`, pending preedit text and the starting source snapshot are saved to workspace storage (`pending-input`). Reopening the file offers **ParaFlow: Recover Unfinished Input** so you can inspect or copy the pending text without corrupting the Markdown file.
 - **Open in System Default Application** (`Ctrl + Shift + O`) waits for pending input, saves a modified local Markdown document, then opens it in the associated app.
 - **Export Local Markdown Copy and Open** works from the local extension host for local, remote and virtual documents. Choose a new filename from the tab's `...` menu. The UTF-8 copy includes unsaved edits. Export leaves the original and existing files untouched and omits attachments. Cancel the picker to skip creating a copy.

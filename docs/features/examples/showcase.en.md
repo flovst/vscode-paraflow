@@ -19,6 +19,8 @@ Escaped characters: \*literal asterisks\*, \# a hash, \[square brackets\], and \
 
 Links: [Documentation index](../../README.md), [Jump to tables](#markdown-and-html-tables), and [ParaFlow repository](https://github.com/flovst/vscode-paraflow). By default, click a link to edit its source, or `Ctrl+Click` to open the target.
 
+Wiki links to [[#Code blocks|code examples]] and [[showcase.zh#列表与任务|the Chinese list examples]].
+
 ## Headings and line breaks
 
 ### Level-three heading
@@ -83,6 +85,11 @@ interface EditorStats {
 
 const sample: EditorStats = { characters: 620, words: 185, lines: 128, minutes: 2 };
 ```
+
+~~~mermaid
+flowchart LR
+  A[Draft] --> B[Review] --> C[Publish]
+~~~
 
 ## Markdown and HTML tables
 

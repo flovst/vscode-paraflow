@@ -1,4 +1,3 @@
-import { syntaxTree } from "@codemirror/language";
 import {
   Facet,
   EditorSelection,
@@ -52,7 +51,8 @@ function containerStyles(
 ): readonly (readonly string[])[] {
   let styles = geometryCache.get(model);
   if (!styles) {
-    const tree = syntaxTree(state);
+    // The published viewport tree can still be shorter than the math model.
+    const { tree } = model;
     const lists = listContext(state)?.model ?? null;
     styles = model.expressions.map((expression) => {
       if (!expression.display || !expression.editable) return [];

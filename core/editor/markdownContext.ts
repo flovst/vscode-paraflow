@@ -105,7 +105,7 @@ export function markdownMathModel(
     return model;
   }
   if (!documentText(state.doc).includes("$")) {
-    const model = { source: state.doc, expressions: [], continuationPrefix: () => "" };
+    const model = { source: state.doc, tree, expressions: [], continuationPrefix: () => "" };
     models.set(tree, model);
     return model;
   }

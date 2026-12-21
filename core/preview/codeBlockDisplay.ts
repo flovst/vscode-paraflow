@@ -1,4 +1,5 @@
 import type { CodeBlockOptions } from "../editor/features/codeBlock/state";
+import { paintMermaid, isMermaidLanguage, type MermaidPreviewRenderer } from "../editor/mermaidPreview";
 import {
   CODE_TOKEN_COLORS,
   CODE_TOKEN_CSS,
@@ -113,6 +114,7 @@ export function createCodeBlockDisplay(
   options: CodeBlockOptions,
   copyText: (text: string) => Promise<void>,
   onError: (error: unknown) => void,
+  renderMermaid?: MermaidPreviewRenderer,
 ): () => void {
   const cleanups: (() => void)[] = [];
   for (const pre of root.querySelectorAll(
@@ -166,6 +168,21 @@ export function createCodeBlockDisplay(
     );
     pre.insertBefore(scroller, code);
     scroller.append(code);
+    if (renderMermaid && isMermaidLanguage(language)) {
+      const output = document.createElement("span");
+      output.className = "paraflow-mermaid-preview";
+      pre.append(output);
+      const stop = paintMermaid(output, renderMermaid, payload, image => {
+        pre.classList.toggle("paraflow-rendered-diagram", !!image);
+        if (image) output.replaceChildren(image);
+        else output.replaceChildren();
+      });
+      cleanups.push(() => {
+        stop();
+        output.remove();
+        pre.classList.remove("paraflow-rendered-diagram");
+      });
+    }
     const classes = ["paraflow-reading-code"];
     if (options.wordWrap) classes.push("paraflow-reading-code-wrap");
     if (options.lineNumbers) classes.push("paraflow-reading-code-numbered");

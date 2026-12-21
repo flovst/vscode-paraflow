@@ -1,3 +1,6 @@
+import { createFileTransfers } from '../src/webview/attachments';
+import { renderMermaid } from './mermaid';
+import { wikiCompletion } from '../src/webview/wiki-completion';
 export { configureAppearance } from './appearance';
 export { mountReading } from './reading';
 import { mountCodeMirrorView } from '../core/editor/codeMirrorView';
@@ -6,7 +9,8 @@ import type { CoreAPI } from '../src/webview/core-types';
 import { editorDisplay } from './preferences';
 import { resolveMarkdownTarget, relativeMarkdownTarget, type ResourceContext } from '../core/preview/resourceResolver';
 
-export const mount: CoreAPI['mount'] = (mode, parent, session, onError, command, onSelection, openLink) => {
+export const transfers = createFileTransfers();
+export const mount: CoreAPI['mount'] = (mode, parent, session, onError, command, onSelection, openLink, wikiSearch) => {
   // The core's HTML table admission requires a resource context even for plain
   // text cells. Keep paths relative to the workspace; VS Code opens the URI.
   const resources: ResourceContext = {
@@ -16,14 +20,14 @@ export const mount: CoreAPI['mount'] = (mode, parent, session, onError, command,
   const local = (relative: string, fragment?: string) => relativeMarkdownTarget(resources.currentRelativePath, relative, resources.policy) + (fragment ? '#' + encodeURIComponent(fragment) : '');
   const binding = mountCodeMirrorView(mode, document, parent, session, onError, {
     nativeFind: document.body.dataset.nativeFind === 'true',
-    editorDisplay,
+    editorDisplay, renderMermaid,
+    hostExtensions: [transfers.extension, wikiSearch ? wikiCompletion(wikiSearch) : []],
     confirmMerge: () => document.body.dataset.confirmMerge !== 'false',
     htmlTableResources: resources,
     ...(openLink ? { links: {
       resolveResource: source => resolveMarkdownTarget(source, resources),
-      resolveWiki: () => ({ kind: 'missing' }),
+      openWiki: target => openLink(target, true),
       resolveLocalMarkdown: relative => ({ kind: 'ready', noteId: relative }),
-      chooseWikiCandidate: async () => undefined,
       openExternal: openLink,
       openLocalFile: absolute => openLink(local(absolute.slice(1))),
       openNote: (relative, fragment, isCurrent) => { if (isCurrent()) openLink(local(relative, fragment)); },

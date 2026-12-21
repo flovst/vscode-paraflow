@@ -65,7 +65,10 @@ Press `Ctrl+E` to toggle reading view or `Ctrl+/` to toggle source view.
 ### More features
 
 - Follow VS Code’s colors or choose one of [five built-in themes](docs/features/EN/themes.en.md).
-- Click a link to edit it. `Ctrl+Click` (`Cmd+Click` on macOS) to open it.
+- Type `[[` to [find a note](docs/features/EN/inline-and-media.en.md#workspace-wiki-links) or link to a heading. Use `Ctrl+Click` (`Cmd+Click` on macOS) to open a link.
+- Preview [Mermaid diagrams](docs/features/EN/code-blocks.en.md#mermaid-diagrams) offline. Click a diagram to edit its source.
+- Paste a screenshot or drop files into a local note to [save attachments](docs/features/EN/inline-and-media.en.md#attachments) beside it.
+- Right-click to format text and paragraphs or insert links, tables, code and math.
 - Search the entire document with `Ctrl+F`, including tables and folded Callouts.
 - Click the status bar to see word counts and estimated reading time.
 
@@ -73,7 +76,7 @@ Press `Ctrl+E` to toggle reading view or `Ctrl+/` to toggle source view.
 
 ## Installation
 
-1. In the VS Code Command Palette (`Ctrl+Shift+P`), run **Extensions: Install from VSIX…** and select `paraflow-0.1.0.vsix`.
+1. In the VS Code Command Palette (`Ctrl+Shift+P`), run **Extensions: Install from VSIX…** and select `paraflow-0.2.0.vsix`.
 2. Open a Markdown file, run **View: Reopen Editor With…**, and choose **ParaFlow**. To use it for all files of that type, choose **Configure default editor**.
 
 Search Settings for `@ext:flovst.paraflow` to customize ParaFlow.

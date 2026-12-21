@@ -8,6 +8,7 @@
 !assets/icon.png
 !dist/extension.cjs
 !dist/editor-core.js
+!dist/mermaid.js
 !dist/webview.js
 !dist/webview.css
 !dist/THIRD-PARTY-NOTICES.txt

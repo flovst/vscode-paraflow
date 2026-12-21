@@ -65,7 +65,6 @@ import {
   type LinkNavigationStatus,
 } from "../preview/linkNavigation";
 import type { MarkdownTarget } from "../preview/resourceResolver";
-import type { WikiResolution } from "../preview/wikiLinks";
 import { findMarkdownFragment, listMarkdownHeadings } from "./links/fragments";
 import {
   createEditorOutlineSource,
@@ -318,13 +317,13 @@ export interface EditorLinkDependencies extends Omit<
   "clearStatus" | "showStatus" | "onError" | "navigateFragment"
 > {
   resolveResource(source: string): MarkdownTarget;
-  resolveWiki(source: string): WikiResolution;
   statusText(status: LinkNavigationStatus): string;
   isCurrent(): boolean;
   recordFragment?(navigate: () => void): void;
 }
 
 export interface CodeMirrorViewDependencies {
+  hostExtensions?: import("@codemirror/state").Extension;
   /** Host experiment: leave search shortcuts to VS Code's webview find widget. */
   nativeFind?: boolean;
   renderMermaid?: import("./mermaidPreview").MermaidPreviewRenderer;
@@ -386,7 +385,7 @@ function ignoresOwnedTableDOMSelection(
   );
 }
 
-function createLiveLinkExtension(links: EditorLinkRuntime, invalidate: () => void) {
+function createLinkExtension(links: EditorLinkRuntime, invalidate: () => void, live: boolean) {
   return ViewPlugin.define((view) => {
     const document = view.dom.ownerDocument!;
     const window = document.defaultView!;
@@ -407,7 +406,7 @@ function createLiveLinkExtension(links: EditorLinkRuntime, invalidate: () => voi
       root: view.dom,
       ignoreEvent: isWikiSourcePointerEvent,
       openOnPlainClick: () =>
-        !view.state.facet(editorContentOptions).editLinksOnPlainClick,
+        live && !view.state.facet(editorContentOptions).editLinksOnPlainClick,
       hit(event, phase) {
         const surface =
           phase === "press"
@@ -449,7 +448,7 @@ function createLiveLinkExtension(links: EditorLinkRuntime, invalidate: () => voi
       ownsFocus: owns,
       onPress(event, hit, intent) {
         // Wiki's own pointer extension replays its exact mapped source position.
-        if (!intent || hit.link.kind === "wiki") return;
+        if (!intent || (live && hit.link.kind === "wiki")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         const replay = markLinkGestureReplay(
@@ -683,7 +682,6 @@ export function mountCodeMirrorView(
     },
     isActive: () =>
       !destroyed &&
-      currentMode === "live" &&
       parent.isConnected &&
       !parent.hidden &&
       dependencies.links!.isCurrent(),
@@ -691,7 +689,9 @@ export function mountCodeMirrorView(
       if (links!.isActive())
         navigator!.open(
           link.kind === "wiki"
-            ? dependencies.links!.resolveWiki(link.destination)
+            ? link.destination.startsWith("#")
+              ? { kind: "fragment", fragment: link.destination.slice(1) }
+              : { kind: "wiki", target: link.destination }
             : dependencies.links!.resolveResource(link.destination),
         );
     },
@@ -845,7 +845,7 @@ export function mountCodeMirrorView(
       blockSettings,
     ),
     mode === "live" ? [tableEditing, createDocumentTailExtension()] : [],
-    mode === "live" && links ? createLiveLinkExtension(links, invalidateLinks) : [],
+    links ? createLinkExtension(links, invalidateLinks, mode === "live") : [],
     mode === "live"
       ? createHtmlTablePresentationExtension({
           onError,
@@ -918,6 +918,8 @@ export function mountCodeMirrorView(
     doc,
     selection: metadataStart && EditorSelection.create([metadataStart]),
     extensions: [
+      // A visible completion menu owns Tab and Enter before mode-specific editing.
+      dependencies.hostExtensions ?? [],
       EditorState.lineSeparator.of(initial.lineSeparator),
       editability.of([
         EditorView.editable.of(initial.editingEnabled),
@@ -1719,7 +1721,7 @@ export function mountCodeMirrorView(
     contextState(point, target) {
       const state = view.state;
       const hit = point
-        ? view.posAtCoords(point, false)
+        ? (target && wikiSourcePointerHit(target)?.map.source.from) ?? view.posAtCoords(point, false)
         : state.selection.main.head;
       const position = hit ?? state.selection.main.head;
       const sourceLink = links?.isActive()

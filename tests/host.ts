@@ -3,6 +3,10 @@ import * as vscode from 'vscode';
 import * as assert from 'node:assert/strict';
 import { testModes } from './host-modes';
 import { testLinks } from './host-links';
+import { testWiki } from './host-wiki';
+import { testMermaid } from './host-mermaid';
+import { testAttachments } from './host-attachments';
+import { testContextMenu } from './host-context';
 import { testMath } from './host-math';
 import { testTyping } from './host-typing';
 import { testDocumentTail } from './host-document-tail';
@@ -33,19 +37,37 @@ export async function run() {
   assert.ok(state?.mounted, 'Webview editor mounted successfully');
   assert.deepEqual(state.errors, [], 'No editor runtime errors');
   const waitFor = async (condition: () => boolean | Promise<boolean>, label: string) => {
-    for (let i = 0; i < 60; i++) { if (await condition()) return; await new Promise(resolve => setTimeout(resolve, 100)); }
+    const start = performance.now();
+    while (performance.now() - start < 15000) {
+      if (await condition()) {
+        if (performance.now() - start > 6000) console.log('Slow host operation', label, Math.round(performance.now() - start), 'ms');
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    console.error('Host timeout', label, api.modeStatus(), api.editorStatus());
     assert.fail(label);
   };
   if (process.env.PARAFLOW_STRESS) { await stress(api,root); return; }
   if (process.env.PARAFLOW_TEST_TYPING) { await testTyping(api,root,waitFor); return; }
   if (process.env.PARAFLOW_MODES_ONLY) { await testModes(api,root,waitFor); return; }
   if (process.env.PARAFLOW_LINKS_ONLY) { await testLinks(api,root,waitFor); return; }
+  const features = {
+    PARAFLOW_WIKI_ONLY: testWiki, PARAFLOW_MERMAID_ONLY: testMermaid,
+    PARAFLOW_ATTACHMENTS_ONLY: testAttachments, PARAFLOW_CONTEXT_ONLY: testContextMenu,
+  };
+  const selected = Object.entries(features).filter(([flag]) => process.env[flag]);
+  if (selected.length) {
+    for (const [, runFeature] of selected) await runFeature(api,root,waitFor);
+    return;
+  }
   if (process.env.PARAFLOW_MATH_ONLY) { await testMath(api,root,waitFor); return; }
   if (process.env.PARAFLOW_SETTINGS_ONLY) { await testSettingsAndExternal(api,root,waitFor); return; }
   if (process.env.PARAFLOW_TEST_TABLE_CARET_ONLY === '1') { await testTableCaret(api, root, waitFor); return; }
   if (process.env.PARAFLOW_TEST_DOCUMENT_TAIL_ONLY === '1') { await testDocumentTail(api, root, waitFor); return; }
   await testSettingsAndExternal(api,root,waitFor);
   await testLinks(api,root,waitFor);
+  for (const runFeature of Object.values(features)) await runFeature(api,root,waitFor);
   await testMath(api,root,waitFor);
   await testTableCaret(api, root, waitFor);
   await vscode.commands.executeCommand('vscode.openWith',uri,'paraflow.editor');

@@ -2,6 +2,22 @@ import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { Window } from 'happy-dom';
+const pkg = JSON.parse(await fs.readFile('package.json', 'utf8'));
+const { submenus, commands, menus } = pkg.contributes;
+const titles = await Promise.all(['package.nls.json', 'package.nls.zh-cn.json'].map(async file => JSON.parse(await fs.readFile(file, 'utf8'))));
+const contextItems = menus['webview/context'];
+assert.deepEqual(contextItems.filter(item => item.submenu).map(item => item.submenu),
+  ['paraflow.context.text', 'paraflow.context.paragraph', 'paraflow.context.insert']);
+for (const { id, label } of submenus) {
+  assert.ok(menus[id].length > 0);
+  for (const language of titles) assert.ok(language[label.slice(1, -1)], label);
+}
+for (const item of [...contextItems, ...submenus.flatMap(({ id }) => menus[id])]) {
+  if (!item.command) continue;
+  const command = commands.find(c => c.command === item.command);
+  assert.ok(command, item.command);
+  for (const language of titles) assert.ok(language[command.title.slice(1, -1)], command.title);
+}
 const built = await build({ stdin: { contents: 'export { nativeMenu } from "./src/webview/native-menu"; export { attachTableContextMenu } from "./core/editor/features/table/contextMenu";', resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'iife', globalName: 'MenuAdapter', write: false });
 const window = new Window({ url: 'https://paraflow.test/', width: 1200, height: 900, settings: { enableJavaScriptEvaluation: true, disableCSSFileLoading: true } });
 const document = window.document;

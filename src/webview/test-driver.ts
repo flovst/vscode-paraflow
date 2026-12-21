@@ -88,6 +88,62 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       let result: unknown;
       if (m.ui.link) result = await testReadingLink(editor, m.ui.link);
+      else if (m.ui.context) {
+        await binding.focus();
+        const surface = editor.querySelector<HTMLElement>('.paraflow-mode-surface:not([hidden])')!;
+        const selector = m.ui.context.selector as string | undefined;
+        const target = surface.querySelector<HTMLElement>(selector ?? '.cm-content, article');
+        if (!target) throw Error('Missing context target ' + selector);
+        const range = document.createRange();
+        range.selectNodeContents(target);
+        const box = target.tagName === 'IMG' ? target.getBoundingClientRect() : range.getBoundingClientRect();
+        // Exercise the capture handler without presenting a native popup in automated tests.
+        editor.addEventListener('contextmenu', e => { e.stopPropagation(); e.preventDefault(); }, { once: true });
+        target.dispatchEvent(new MouseEvent('contextmenu', { bubbles:true, cancelable:true, button:2,
+          clientX: selector ? box.left + box.width / 2 : 0, clientY: selector ? box.top + box.height / 2 : 0 }));
+        result = JSON.parse(editor.dataset.vscodeContext!);
+      }
+      else if (m.ui.transfer) {
+        const scope = editor.querySelector<HTMLElement>('.paraflow-mode-surface:not([hidden])')!;
+        const content = scope.querySelector<HTMLElement>('.cm-content,article')!;
+        const { names, drop, repeat } = m.ui.transfer;
+        await binding.focus();
+        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL0WQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+        for (let i = 0; i < (repeat ?? 1); i++) {
+          const transfer = new DataTransfer();
+          for (const name of names) transfer.items.add(name.endsWith('.png')
+            ? new File([png], name, { type: 'image/png' })
+            : new File(['Text content'], name, { type: 'text/plain' }));
+          if (drop) {
+            const line = content.querySelector('.cm-line') ?? content;
+            const box = line.getBoundingClientRect();
+            line.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer,
+              clientX: box.left + 1, clientY: box.top + box.height / 2 }));
+          } else {
+            content.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }));
+          }
+        }
+        await flushInput();
+        result = { text: source(), selection: binding.viewState().selection };
+      }
+      else if (m.ui.diagram) {
+        const scope = editor.querySelector<HTMLElement>('.paraflow-mode-surface:not([hidden])')!;
+        if (m.ui.diagram === 'click') scope.querySelector<HTMLButtonElement>('.paraflow-mermaid-live')?.click();
+        const image = scope.querySelector<HTMLImageElement>('.paraflow-mermaid-preview img');
+        const svg = image && decodeURIComponent(image.src.slice(image.src.indexOf(',') + 1));
+        result = {
+          frames: document.querySelectorAll('iframe').length, loadError: document.body.dataset.mermaidError,
+          theme: document.body.dataset.contentTheme,
+          image: image && [image.naturalWidth, image.naturalHeight],
+          labels: svg && new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement.textContent?.slice(-480),
+          diagram: svg?.match(/paraflow-diagram-\d+/)?.[0],
+          inline: scope.querySelectorAll('svg[id^=paraflow-diagram-]').length,
+          companion: !!scope.querySelector('.paraflow-mermaid-companion'),
+          error: scope.querySelector('.paraflow-mermaid-preview [role=status]')?.textContent,
+          source: scope.querySelector('pre[data-md-code-language] code,.paraflow-mermaid-live code')?.textContent,
+          text: source(),
+        };
+      }
       else if (m.ui.typing) result = await testTyping(editor, binding, settled, m.ui.typing);
       else if (m.ui.math?.tooltip) result = await measureMathTooltip(editor, binding);
       else if (m.ui.math) result = await measureMath(editor, binding, m.ui.math.focus);
@@ -150,6 +206,14 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
         await settled();
         result = { text:source(), selection:binding.viewState().selection, focus:document.activeElement?.className,
+          selectedCompletion: m.ui.completions && editor.querySelector(
+            '.paraflow-wiki-completions:not(.cm-tooltip-autocomplete-disabled) li[aria-selected="true"] .cm-completionLabel',
+          )?.textContent,
+          images: m.ui.images && [...editor.querySelectorAll<HTMLImageElement>('.paraflow-mode-surface:not([hidden]) img')].map(el => [el.naturalWidth, el.naturalHeight]),
+          markers: m.ui.markers && [...editor.querySelectorAll<HTMLElement>('.paraflow-list-bullet')].map(el => {
+            const { width, height } = el.getBoundingClientRect();
+            return { depth: Number(el.dataset.listDepth), width: width * devicePixelRatio, height: height * devicePixelRatio };
+          }),
           formulas:editor.querySelectorAll('.katex').length,
           mathColors:[...editor.querySelectorAll('.paraflow-math-source-text')].map(el=>{
             const style=getComputedStyle(el);

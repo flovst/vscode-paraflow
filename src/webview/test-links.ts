@@ -1,6 +1,6 @@
 // Called only by the extension test driver. Exercise the rendered anchor's own
 // handler so the real Webview, resource resolver and extension host participate.
-export function testReadingLink(editor: HTMLElement, link: { label: string; id?: string; live?: boolean; inspect?: boolean }) {
+export function testReadingLink(editor: HTMLElement, link: { label: string; id?: string; live?: boolean; inspect?: boolean; source?: boolean }) {
   if (link.inspect) {
     const root = editor.querySelector<HTMLElement>(link.live ? '.cm-scroller' : '.paraflow-reading')!;
     const row = [...root.querySelectorAll(link.live ? '.cm-line' : 'article h2')]
@@ -9,9 +9,11 @@ export function testReadingLink(editor: HTMLElement, link: { label: string; id?:
     return { top, height: root.clientHeight };
   }
   if (link.live) {
-    const mark = [...editor.querySelectorAll('.cm-content .paraflow-live-link')].find(node => node.textContent === link.label);
-    if (!mark) throw Error('Missing live link ' + link.label);
-    const box = mark.getBoundingClientRect();
+    const mark = [...editor.querySelectorAll(link.source ? '.cm-content .cm-line' : '.cm-content :is(.paraflow-live-link,.paraflow-live-wiki)')].find(node => node.textContent === link.label);
+    if (!mark) throw Error('Missing live link ' + link.label + ' in ' + editor.querySelector('.cm-line')?.outerHTML);
+    const range = editor.ownerDocument.createRange();
+    range.selectNodeContents(mark);
+    const box = range.getBoundingClientRect();
     const point = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
     // The press may reveal source and replace the mark. Re-hit-test for each event.
     for (const type of ['mousedown', 'mouseup', 'click']) {

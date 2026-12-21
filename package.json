@@ -1,7 +1,7 @@
 {
   "name": "paraflow",
   "displayName": "ParaFlow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "%paraflow.description%",
   "publisher": "flovst",
   "icon": "assets/icon.png",
@@ -153,6 +153,161 @@
         "command": "paraflow.exportCopy",
         "title": "%paraflow.exportCopy.title%",
         "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.bold",
+        "title": "%paraflow.context.bold.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.italic",
+        "title": "%paraflow.context.italic.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.strikethrough",
+        "title": "%paraflow.context.strikethrough.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.highlight",
+        "title": "%paraflow.context.highlight.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.inline-code",
+        "title": "%paraflow.context.inline-code.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.clear-formatting",
+        "title": "%paraflow.context.clear-formatting.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.heading-0",
+        "title": "%paraflow.context.heading-0.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.heading-1",
+        "title": "%paraflow.context.heading-1.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.heading-2",
+        "title": "%paraflow.context.heading-2.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.heading-3",
+        "title": "%paraflow.context.heading-3.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.heading-4",
+        "title": "%paraflow.context.heading-4.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.heading-5",
+        "title": "%paraflow.context.heading-5.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.heading-6",
+        "title": "%paraflow.context.heading-6.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.bullet-list",
+        "title": "%paraflow.context.bullet-list.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.ordered-list",
+        "title": "%paraflow.context.ordered-list.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.task",
+        "title": "%paraflow.context.task.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.blockquote",
+        "title": "%paraflow.context.blockquote.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.insert-link",
+        "title": "%paraflow.context.insert-link.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.insert-wiki-link",
+        "title": "%paraflow.context.insert-wiki-link.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.insert-image",
+        "title": "%paraflow.context.insert-image.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.insert-table",
+        "title": "%paraflow.context.insert-table.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.insert-code-block",
+        "title": "%paraflow.context.insert-code-block.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.insert-math-block",
+        "title": "%paraflow.context.insert-math-block.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.open-link",
+        "title": "%paraflow.context.open-link.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.copy-link",
+        "title": "%paraflow.context.copy-link.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.open-image",
+        "title": "%paraflow.context.open-image.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.copy-image",
+        "title": "%paraflow.context.copy-image.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.copy-code",
+        "title": "%paraflow.context.copy-code.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.copy-selection",
+        "title": "%paraflow.context.copy-selection.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.change-callout",
+        "title": "%paraflow.context.change-callout.title%",
+        "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.context.toggle-callout",
+        "title": "%paraflow.context.toggle-callout.title%",
+        "category": "ParaFlow"
       }
     ],
     "menus": {
@@ -292,28 +447,306 @@
         {
           "command": "paraflow.exportCopy",
           "when": "paraflow.active"
+        },
+        {
+          "command": "paraflow.context.bold",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.italic",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.strikethrough",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.highlight",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.inline-code",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.clear-formatting",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.heading-0",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.heading-1",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.heading-2",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.heading-3",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.heading-4",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.heading-5",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.heading-6",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.bullet-list",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.ordered-list",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.task",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.blockquote",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.insert-link",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.insert-wiki-link",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.insert-image",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.insert-table",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.insert-code-block",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.insert-math-block",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.open-link",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.copy-link",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.open-image",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.copy-image",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.copy-code",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.copy-selection",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.change-callout",
+          "when": "false"
+        },
+        {
+          "command": "paraflow.context.toggle-callout",
+          "when": "false"
         }
       ],
       "webview/context": [
         {
+          "submenu": "paraflow.context.text",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfFormat",
+          "group": "2_format@1"
+        },
+        {
+          "submenu": "paraflow.context.paragraph",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfFormat",
+          "group": "2_format@2"
+        },
+        {
+          "submenu": "paraflow.context.insert",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfFormat",
+          "group": "2_format@3"
+        },
+        {
+          "command": "paraflow.context.open-link",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfLink",
+          "group": "1_target@0"
+        },
+        {
+          "command": "paraflow.context.copy-link",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfLink",
+          "group": "1_target@1"
+        },
+        {
+          "command": "paraflow.context.open-image",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfImage",
+          "group": "1_target@2"
+        },
+        {
+          "command": "paraflow.context.copy-image",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfImage",
+          "group": "1_target@3"
+        },
+        {
+          "command": "paraflow.context.copy-code",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfCode",
+          "group": "1_target@4"
+        },
+        {
+          "command": "paraflow.context.copy-selection",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfCopySelection",
+          "group": "1_target@5"
+        },
+        {
+          "command": "paraflow.context.change-callout",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfCallout",
+          "group": "1_target@6"
+        },
+        {
+          "command": "paraflow.context.toggle-callout",
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfFold",
+          "group": "1_target@7"
+        },
+        {
           "command": "paraflow.undo",
-          "when": "webviewId == paraflow.editor && webviewSection == editor",
-          "group": "paraflow@0"
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfEditable",
+          "group": "3_history@0"
         },
         {
           "command": "paraflow.redo",
-          "when": "webviewId == paraflow.editor && webviewSection == editor",
-          "group": "paraflow@1"
+          "when": "webviewId == paraflow.editor && webviewSection == editor && pfEditable",
+          "group": "3_history@1"
         },
         {
           "command": "paraflow.find",
           "when": "webviewId == paraflow.editor && webviewSection == editor",
-          "group": "paraflow@2"
+          "group": "4_view@2"
         },
         {
           "command": "paraflow.source",
           "when": "webviewId == paraflow.editor && webviewSection == editor",
-          "group": "paraflow@3"
+          "group": "4_view@3"
+        }
+      ],
+      "paraflow.context.text": [
+        {
+          "command": "paraflow.context.bold",
+          "group": "1_main@0"
+        },
+        {
+          "command": "paraflow.context.italic",
+          "group": "1_main@1"
+        },
+        {
+          "command": "paraflow.context.strikethrough",
+          "group": "1_main@2"
+        },
+        {
+          "command": "paraflow.context.highlight",
+          "group": "1_main@3"
+        },
+        {
+          "command": "paraflow.context.inline-code",
+          "group": "1_main@4"
+        },
+        {
+          "command": "paraflow.context.clear-formatting",
+          "when": "pfSelection",
+          "group": "2_other@5"
+        }
+      ],
+      "paraflow.context.paragraph": [
+        {
+          "command": "paraflow.context.heading-0",
+          "group": "1_main@0"
+        },
+        {
+          "command": "paraflow.context.heading-1",
+          "group": "1_main@1"
+        },
+        {
+          "command": "paraflow.context.heading-2",
+          "group": "1_main@2"
+        },
+        {
+          "command": "paraflow.context.heading-3",
+          "group": "1_main@3"
+        },
+        {
+          "command": "paraflow.context.heading-4",
+          "group": "1_main@4"
+        },
+        {
+          "command": "paraflow.context.heading-5",
+          "group": "1_main@5"
+        },
+        {
+          "command": "paraflow.context.heading-6",
+          "group": "1_main@6"
+        },
+        {
+          "command": "paraflow.context.bullet-list",
+          "group": "2_other@7"
+        },
+        {
+          "command": "paraflow.context.ordered-list",
+          "group": "2_other@8"
+        },
+        {
+          "command": "paraflow.context.task",
+          "group": "2_other@9"
+        },
+        {
+          "command": "paraflow.context.blockquote",
+          "group": "2_other@10"
+        }
+      ],
+      "paraflow.context.insert": [
+        {
+          "command": "paraflow.context.insert-link",
+          "group": "1_main@0"
+        },
+        {
+          "command": "paraflow.context.insert-wiki-link",
+          "group": "1_main@1"
+        },
+        {
+          "command": "paraflow.context.insert-image",
+          "group": "1_main@2"
+        },
+        {
+          "command": "paraflow.context.insert-table",
+          "group": "2_other@3"
+        },
+        {
+          "command": "paraflow.context.insert-code-block",
+          "group": "2_other@4"
+        },
+        {
+          "command": "paraflow.context.insert-math-block",
+          "group": "2_other@5"
         }
       ]
     },
@@ -856,6 +1289,20 @@
           }
         }
       }
+    ],
+    "submenus": [
+      {
+        "id": "paraflow.context.text",
+        "label": "%paraflow.context.text.title%"
+      },
+      {
+        "id": "paraflow.context.paragraph",
+        "label": "%paraflow.context.paragraph.title%"
+      },
+      {
+        "id": "paraflow.context.insert",
+        "label": "%paraflow.context.insert.title%"
+      }
     ]
   },
   "scripts": {
@@ -867,6 +1314,7 @@
     "package:vsix": "node scripts/package.mjs"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "^6.11.0",
     "@codemirror/lang-cpp": "6.0.3",
     "@codemirror/lang-css": "6.3.1",
@@ -886,6 +1334,7 @@
     "entities": "6.0.1",
     "github-slugger": "^2.0.0",
     "katex": "0.16.47",
+    "mermaid": "12.4.0",
     "micromark-util-decode-string": "2.0.1",
     "rehype-sanitize": "^6.0.0",
     "rehype-slug": "^6.0.0",

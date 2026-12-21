@@ -8,6 +8,7 @@ const sent = [], applied = [];
 let session;
 w.acquireVsCodeApi = () => ({ getState() {}, setState() {}, postMessage(message) { sent.push(message); } });
 w.ParaFlowEditor = {
+  transfers: { connect() {}, async settled() {} },
   configureAppearance(theme, settings) { applied.push([theme, settings?.['appearance.fontSize']]); },
   mount(mode, parent, editorSession) {
     session = editorSession;

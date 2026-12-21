@@ -106,6 +106,7 @@ export type LivePreviewDescriptor =
       from: number;
       to: number;
       uri: string;
+      path: string;
       alt: string;
       width?: number;
     }
@@ -867,6 +868,7 @@ function describeState(
                 from: node.from,
                 to: node.to,
                 uri,
+                path: wiki.path,
                 alt: wiki.alt,
                 ...(wiki.width === undefined ? {} : { width: wiki.width }),
               });
@@ -899,6 +901,7 @@ function describeState(
               from: node.from,
               to: node.to,
               uri,
+              path: source.slice(url.from, url.to),
               alt: source.slice(marks[0].to, marks[1].from),
             });
           }
@@ -1206,6 +1209,7 @@ export function createLivePreviewDOM(
     case "image": {
       const image = document.createElement("img");
       image.src = descriptor.uri;
+      image.dataset.paraflowPath = descriptor.path;
       image.alt = descriptor.alt;
       if (descriptor.width !== undefined) image.width = descriptor.width;
       container.append(image);

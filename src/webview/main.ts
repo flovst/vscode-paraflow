@@ -4,6 +4,7 @@ import { DocumentSync, isHostCommand, mapSelection, type ClientMessage, type Dra
 import { prepareCommand, RecoveryGuard } from '../shared/lifecycle';
 import { retainWebviewFocus } from './focus';
 import { nativeMenu } from './native-menu';
+import { editorContextMenu } from './context-menu';
 import { retainPendingInput } from './input-recovery';
 import { statusMenu } from './status-menu';
 import { ModeViews } from './view-modes';
@@ -13,6 +14,7 @@ declare const ParaFlowEditor: CoreAPI;
 ParaFlowEditor.configureAppearance(document.body.dataset.theme ?? 'vscode');
 interface Persisted { draft?: Draft; view?: ViewPosition; mode?: ParaFlowMode }
 const vscode = acquireVsCodeApi(), restored = vscode.getState();
+ParaFlowEditor.transfers.connect(message => vscode.postMessage(message));
 let revision = 0, editText = '';
 let mode: ParaFlowMode = restored?.mode ?? 'LivePreview';
 let initialView = restored?.view;
@@ -23,6 +25,12 @@ let historyFocus: { id: string; source?: string; selection?: { anchor: number; h
 const recovery = new RecoveryGuard();
 const listeners = new Set<(snapshot: SessionSnapshot) => void>();
 const editor = document.querySelector<HTMLElement>('#editor')!;
+// Re-evaluate marker sizes on zoom and when moving between displays.
+function syncPixelSize() {
+  document.documentElement.style.setProperty('--paraflow-device-pixel', (1 / devicePixelRatio) + 'px');
+  matchMedia('(resolution: ' + devicePixelRatio + 'dppx)').addEventListener('change', syncPixelSize, { once: true });
+}
+syncPixelSize();
 retainWebviewFocus(editor);
 const statusPopup = statusMenu(editor, message => vscode.postMessage(message), () => { void binding?.focus().catch(report); });
 document.addEventListener('pointerdown', () => { historyFocus = undefined; }, true);
@@ -78,9 +86,15 @@ function persist(view = binding?.viewState()) { vscode.setState({ draft: sync.dr
 const testDriver = document.body.dataset.testDriver === 'true'
   ? createTestDriver(editor, () => editText, () => sync.settled(), flushInput, result => vscode.postMessage(result))
   : undefined;
+let searchId = 0, completeWiki: ((items: import('../../core/preview/wikiIndex').WikiSuggestion[]) => void) | undefined;
 const views = new ModeViews(editor, ParaFlowEditor, session, report,
   command => void hostCommand(command).catch(report), selectionChanged,
-  href => vscode.postMessage({ type: 'openLink', href }));
+  (href, wiki) => vscode.postMessage({ type: 'openLink', href, wiki }),
+  query => new Promise(resolve => {
+    completeWiki?.([]);
+    completeWiki = resolve;
+    vscode.postMessage({ type: 'wikiSearch', id: ++searchId, query });
+  }));
 let lastAppearance = '';
 function applyAppearance(message: {theme: string; settings: Record<string,unknown>}) {
   const signature = JSON.stringify(message.settings);
@@ -103,6 +117,9 @@ const pendingInput = retainPendingInput(editor, () => ({ source: editText, ...(b
     if (synced && !pendingInput.composing) vscode.postMessage({ type: 'inputSettled', version: sync.base!.version });
   })().catch(report); },
 });
+const contextMenu = editorContextMenu(editor, () => binding, () => mode,
+  () => !sync.conflict && !switching && !pendingInput.composing,
+  href => vscode.postMessage({ type: 'openLink', href }), report);
 async function settleSync() {
   if (!pendingInput.composing) sync.resume();
   const settled = await sync.settled();
@@ -113,6 +130,7 @@ async function hostCommand(command: HostCommand) {
   if (mode === 'ReadingView' && (command === 'undo' || command === 'redo')) return;
   const requestId = command === 'undo' || command === 'redo' ? crypto.randomUUID() : undefined;
   if (requestId) historyFocus = { id: requestId };
+  await ParaFlowEditor.transfers.settled();
   await prepareCommand(() => binding?.prepareToLeave(), settleSync, () => {
     if (historyFocus && historyFocus.id === requestId && binding) {
       historyFocus.source = editText;
@@ -123,6 +141,7 @@ async function hostCommand(command: HostCommand) {
 }
 async function flushInput(requestId?: string, notify = true): Promise<boolean | undefined> {
   if (!binding) return;
+  await ParaFlowEditor.transfers.settled();
   await binding.prepareToLeave();
   if (testDriver) await testDriver.commit(binding);
   const settled = await settleSync();
@@ -145,6 +164,9 @@ window.addEventListener('message', event => {
   const m = event.data;
   try {
     if (m.type === 'statusMenu') statusPopup.show(m);
+    else if (m.type === 'contextCommand') contextMenu.invoke(m);
+    else if (m.type === 'attached') ParaFlowEditor.transfers.complete(m);
+    else if (m.type === 'wikiResults' && m.id === searchId) { completeWiki?.(m.items); completeWiki = undefined; }
     else if (m.type === 'appearance') {
       // The previous composition may still be waiting for the host's edit receipt.
       if (pendingInput.composing || deferredAppearance) deferredAppearance = m;

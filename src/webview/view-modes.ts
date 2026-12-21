@@ -1,4 +1,4 @@
-import type { CoreAPI, EditorBinding, EditorSession } from './core-types';
+import type { CoreAPI, EditorBinding, EditorSession, OpenLink, WikiSearch } from './core-types';
 import type { ParaFlowMode, ViewPosition } from '../shared/modes';
 
 /** One CM document for both editable modes; retain the reading DOM between visits. */
@@ -11,7 +11,7 @@ export class ModeViews {
   constructor(parent: HTMLElement, private core: CoreAPI, private session: EditorSession,
     private report: (error: unknown) => void,
     private command: (command: 'save' | 'undo' | 'redo') => void,
-    private selection: () => void, private open: (href: string) => void) {
+    private selection: () => void, private open: OpenLink, private wikiSearch?: WikiSearch) {
     this.editHost = parent.ownerDocument.createElement('div');
     this.readHost = parent.ownerDocument.createElement('div');
     this.editHost.className = this.readHost.className = 'paraflow-mode-surface';
@@ -31,7 +31,7 @@ export class ModeViews {
     }
     const cmMode = mode === 'SourceMode' ? 'source' : 'live';
     if (!this.editing) this.editing = this.core.mount(cmMode, this.editHost, this.session,
-      this.report, this.command, () => { if (this.current !== 'ReadingView') this.selection(); }, this.open);
+      this.report, this.command, () => { if (this.current !== 'ReadingView') this.selection(); }, this.open, this.wikiSearch);
     else this.editing.setMode(cmMode);
     // setMode retains the exact source selection and its LP projection. Only
     // a trip through Reading supplies a different editor selection to restore.

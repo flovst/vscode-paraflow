@@ -2,7 +2,7 @@ import { Prec, StateField, type EditorState } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { containerPresentation } from "../../containerPresentation";
 import {
-  createMermaidImage,
+  paintMermaid,
   isMermaidLanguage,
   type MermaidPreviewRenderer,
 } from "../../mermaidPreview";
@@ -22,8 +22,6 @@ class MermaidCaption extends WidgetType {
     return caption;
   }
 }
-
-const previewRequests = new WeakMap<HTMLElement, symbol>();
 
 class MermaidPreview extends WidgetType {
   constructor(
@@ -108,11 +106,7 @@ class MermaidPreview extends WidgetType {
   }
 
   private renderImage(view: EditorView, output: HTMLElement) {
-    const request = Symbol();
-    previewRequests.set(output, request);
-    const update = (image: HTMLImageElement | null) => {
-      if (previewRequests.get(output) !== request || !output.isConnected)
-        return;
+    paintMermaid(output, this.render, this.source, image => {
       if (image) {
         image.draggable = false;
         image.addEventListener("load", () => view.requestMeasure(), {
@@ -122,16 +116,12 @@ class MermaidPreview extends WidgetType {
       } else if (this.editing) {
         const status = output.ownerDocument!.createElement("span");
         status.setAttribute("role", "status");
-        status.textContent = "Unable to preview Mermaid";
+        status.textContent = output.ownerDocument.documentElement.lang.startsWith("zh")
+          ? "无法预览 Mermaid，请检查图表语法" : "Unable to preview Mermaid. Check the diagram syntax.";
         output.replaceChildren(status);
       }
       view.requestMeasure();
-    };
-    void createMermaidImage(
-      output.ownerDocument!,
-      this.render,
-      this.source,
-    ).then(update, () => update(null));
+    });
   }
 }
 

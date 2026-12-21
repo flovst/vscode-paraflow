@@ -13,9 +13,9 @@
 | [引用、Callout 与 HTML 块](features/zh-CN/containers.zh.md) | 引用前缀管理、Callout 折叠与样式切换、`<details>` 折叠预览 |
 | [Markdown 与 HTML 表格](features/zh-CN/tables.zh.md) | 自动列宽、顶部快捷浮窗、原生菜单、对齐与 HTML 单元格合并 |
 | [公式](features/zh-CN/math.zh.md) | KaTeX 离线预览、文档与工作区数学宏、公式编号和交叉引用 |
-| [代码块](features/zh-CN/code-blocks.zh.md) | 围栏隐藏、行号、自动折行、语言标签位置与粘贴围栏闭合 |
-| [行内格式、链接、图片与注释](features/zh-CN/inline-and-media.zh.md) | 格式标记弱化、链接编辑与跳转、图片居中及源码显隐、注释显示 |
-| [视图、搜索与 VS Code 集成](features/zh-CN/views-and-integration.zh.md) | 三种视图与状态栏菜单、全文源码搜索、粘贴模式、保存历史与外部应用打开 |
+| [代码块](features/zh-CN/code-blocks.zh.md) | Mermaid 图表、围栏隐藏、行号、自动折行与语言标签 |
+| [行内格式、链接、图片与注释](features/zh-CN/inline-and-media.zh.md) | Wiki 链接与标题跳转、图片、粘贴截图、拖入文件和注释 |
+| [视图、搜索与 VS Code 集成](features/zh-CN/views-and-integration.zh.md) | 三种视图、右键与状态栏菜单、搜索、粘贴、保存历史和外部应用 |
 | [正文主题与排版](features/zh-CN/themes.zh.md) | 跟随 VS Code 或内置 5 套离线主题，以及字体、宽度与行高覆盖 |
 
 ## 配置与试用

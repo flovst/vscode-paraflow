@@ -65,7 +65,10 @@ https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
 ### 其他功能
 
 - 跟随 VS Code 配色，或选择[五套内置主题](docs/features/zh-CN/themes.zh.md)之一。
-- 单击链接编辑源码，按住 `Ctrl` 单击打开链接（macOS 用 `Cmd`）。
+- 输入 `[[` [查找工作区笔记](docs/features/zh-CN/inline-and-media.zh.md#工作区-wiki-链接)或链接到标题。按住 `Ctrl` 单击打开链接（macOS 用 `Cmd`）。
+- 离线预览 [Mermaid 图表](docs/features/zh-CN/code-blocks.zh.md#mermaid-图表)，点击图表编辑源码。
+- 向本地笔记粘贴截图或拖入文件，[附件](docs/features/zh-CN/inline-and-media.zh.md#附件)保存在笔记旁。
+- 右键设置文本和段落格式，或插入链接、表格、代码块与公式。
 - 用 `Ctrl+F` 搜索全文，包括表格和折叠的 Callout。
 - 点击状态栏查看字数和预计阅读时间。
 
@@ -73,7 +76,7 @@ https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
 
 ## 安装
 
-1. 在 VS Code 中按 `Ctrl+Shift+P` 打开命令面板，运行 **扩展：从 VSIX 安装…**，选择 `paraflow-0.1.0.vsix`。
+1. 在 VS Code 中按 `Ctrl+Shift+P` 打开命令面板，运行 **扩展：从 VSIX 安装…**，选择 `paraflow-0.2.0.vsix`。
 2. 打开 Markdown 文件，运行 **View: Reopen Editor With…**，选择 **ParaFlow**。如需设为该类型文件的默认编辑器，选择 **Configure default editor**。
 
 在 VS Code 设置中搜索 `@ext:flovst.paraflow` 即可查看全部选项。

@@ -72,16 +72,11 @@ import {
   type MarkdownTarget,
   type ResourceContext,
 } from "./resourceResolver";
-import {
-  parseWikiLinks,
-  type WikiIndex,
-  type WikiResolution,
-} from "./wikiLinks";
+import { parseWikiLinks } from "./wikiLinks";
 
-export type PreviewTarget = MarkdownTarget | WikiResolution;
+export type PreviewTarget = MarkdownTarget | { kind: "wiki"; target: string };
 
 export interface MarkdownRenderContext extends ResourceContext {
-  wikiIndex: WikiIndex;
   locale?: "en-US" | "zh-CN";
   readingCodeSource?: ReadingCodeSource;
   viewportAnchors?: boolean;
@@ -502,12 +497,10 @@ function transformTargets(tree: HastRoot, data: MarkdownRenderData): void {
       }
       const wikiTarget = props.dataMdWikiTarget;
       if (typeof wikiTarget === "string") {
-        const resolution = data.context.wikiIndex.resolve(wikiTarget);
-        const targetId = registerTarget(data, resolution);
+        const targetId = registerTarget(data, wikiTarget.startsWith("#")
+          ? { kind: "fragment", fragment: wikiTarget.slice(1) }
+          : { kind: "wiki", target: wikiTarget });
         child.properties = { dataMdTarget: targetId } as Properties;
-        if (resolution.kind === "missing") {
-          parent.children[index] = disabledTarget(child, targetId);
-        }
         continue;
       }
 

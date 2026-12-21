@@ -1,0 +1,81 @@
+import * as vscode from 'vscode';
+import assert from 'node:assert/strict';
+
+export async function testMermaid(api: any, root: vscode.Uri, waitFor: (f: () => boolean | Promise<boolean>, name: string) => Promise<void>) {
+  const file = vscode.Uri.joinPath(root, 'Diagrams.md'), key = file.toString();
+  const fence = String.fromCharCode(96).repeat(3);
+  const code = 'flowchart LR\n  A[起点] --> B[终点]';
+  const original = ['# Diagrams', '', fence + 'mermaid', code, fence, '', 'After'].join('\n');
+  const mounted = () => api.editorStatus().find((s: any) => s.uri === key && s.mounted);
+  const edit = async (action: object) => JSON.parse(await api.testDocument(key, action));
+  const diagram = (action = 'read') => edit({ diagram: action });
+  const settings = vscode.workspace.getConfiguration('paraflow', file);
+  const theme = (name?: string) => settings.update('theme', name, vscode.ConfigurationTarget.Workspace);
+  const saved = settings.inspect<string>('theme')?.workspaceValue;
+  await vscode.workspace.fs.writeFile(file, Buffer.from(original));
+  const open = async () => {
+    await vscode.commands.executeCommand('vscode.openWith', file, 'paraflow.editor', { preview: false });
+    await waitFor(() => api.modeStatus().uri === key && !!mounted(), 'diagram mounted');
+  };
+  const mode = async (command: string, name: string) => {
+    await vscode.commands.executeCommand(command);
+    await waitFor(() => api.modeStatus().mode === name, name);
+  };
+  async function check(label: string) {
+    let last;
+    try {
+      await waitFor(async () => {
+        last = await diagram();
+        return last.image?.[0] > 16 && last.image[1] > 16 && last.labels?.includes(label);
+      }, 'rendered label ' + label);
+    } catch (error) { console.log('MERMAID LAST', last, mounted()); throw error; }
+    const info = await diagram();
+    assert.equal(info.inline, 0);
+    assert.equal(info.frames, 1);
+    return info;
+  }
+  try {
+    await theme('github');
+    await open();
+    const light = await check('起点');
+    assert.equal(light.companion, false);
+    await theme('night');
+    await waitFor(async () => {
+      const info = await diagram();
+      return info.theme === 'night' && info.diagram && info.diagram !== light.diagram;
+    }, 'night diagram');
+    const dark = await check('终点');
+    assert.equal(dark.text, original);
+    await mode('paraflow.reading', 'ReadingView');
+    const reading = await check('起点');
+    assert.equal(reading.diagram, dark.diagram, 'reading reuses the dark preview');
+    assert.equal(reading.source, code);
+    await mode('paraflow.source', 'SourceMode');
+    assert.equal((await diagram()).image, null);
+    await mode('paraflow.live', 'LivePreview');
+    await diagram('click');
+    await waitFor(async () => (await diagram()).companion, 'click reveals Mermaid code');
+    const at = original.indexOf('flowchart');
+    await edit({ position: at, selectionEnd: at + 9, input: 'invalid' });
+    await waitFor(async () => !!(await diagram()).error, 'syntax error keeps the editor available');
+    await edit({ position: at, selectionEnd: at + 7, input: 'flowchart' });
+    await check('起点');
+    const end = original.indexOf('终点');
+    await edit({ position: end, selectionEnd: end + 2, input: '改好' });
+    const changed = await check('改好');
+    assert.equal(changed.companion, true);
+    assert.equal(changed.text, original.replace('终点', '改好'));
+    await edit({ position: 0 });
+    assert.equal((await check('改好')).companion, false);
+    await vscode.commands.executeCommand('workbench.action.files.save');
+    await waitFor(async () => Buffer.from(await vscode.workspace.fs.readFile(file)).toString() === changed.text, 'diagram saved');
+    assert.deepEqual(mounted().errors, []);
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await waitFor(() => !mounted(), 'diagram closed');
+    await open();
+    await check('改好');
+    assert.deepEqual(mounted().errors, []);
+    console.log('MERMAID HOST PASS: light/dark, three modes, edit, recovery from errors and saved file.');
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  } finally { await theme(saved); }
+}

@@ -205,6 +205,7 @@ export const EDITOR_TYPOGRAPHY = {
   quoteIndent: "1em",
   calloutIndent: "1.25em",
   listIndent: "1.5em",
-  bulletSize: ".375em",
+  // Snap the diameter before the browser rounds each edge independently.
+  bulletSize: "round(nearest, .375em, var(--paraflow-device-pixel, 1px))",
   headingSizes: ["1.8em", "1.55em", "1.3em", "1.15em", "1.05em", "1em"],
 } as const;

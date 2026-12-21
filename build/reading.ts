@@ -1,3 +1,4 @@
+import { renderMermaid } from './mermaid';
 import { editorDisplay } from './preferences';
 import type { CoreAPI } from '../src/webview/core-types';
 import type { ViewPosition } from '../src/shared/modes';
@@ -29,7 +30,7 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
   let options = codeDisplayOptions(editorDisplay.get());
   let renderedMath = editorDisplay.get().math;
   function paintCode() {
-    disposeCode = createCodeBlockDisplay(article, options, text => navigator.clipboard.writeText(text), onError);
+    disposeCode = createCodeBlockDisplay(article, options, text => navigator.clipboard.writeText(text), onError, renderMermaid);
   }
   const stopSettings = editorDisplay.subscribe(() => {
     article.dataset.paraflowImageCenter = String(editorDisplay.get().imageCenter);
@@ -45,7 +46,7 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
   });
   let active = true;
   const context: MarkdownRenderContext = { rootPath: '/', currentRelativePath: document.body.dataset.notePath || 'document.md', policy: { caseSensitive: true }, absolutePath: (_root, relative) => '/' + relative,
-    wikiIndex: { resolve: () => ({ kind: 'missing' }), insertionTarget: id => id }, viewportAnchors: true, locale: document.documentElement.lang.startsWith('zh') ? 'zh-CN' : 'en-US' };
+    viewportAnchors: true, locale: document.documentElement.lang.startsWith('zh') ? 'zh-CN' : 'en-US' };
   const relative = (target: { relativePath: string; fragment?: string }) => relativeMarkdownTarget(context.currentRelativePath, target.relativePath, context.policy) + (target.fragment ? '#' + encodeURIComponent(target.fragment) : '');
   function fragmentTarget(fragment: string, encoded: string) {
     if (!fragment) return;
@@ -186,14 +187,20 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
     paintCode();
     for (const element of article.querySelectorAll<HTMLElement>('[data-md-target]')) {
       const target = result.targets.get(element.dataset.mdTarget!);
-      const href = target?.kind === 'external' ? target.url : target?.kind === 'local' ? relative(target) : target?.kind === 'fragment' ? '#' + encodeURIComponent(target.fragment) : undefined;
+      const href = target?.kind === 'wiki' ? '#' + encodeURIComponent(target.target) : target?.kind === 'external' ? target.url : target?.kind === 'local' ? relative(target) : target?.kind === 'fragment' ? '#' + encodeURIComponent(target.fragment) : undefined;
       if (!target || !href) continue;
-      if (element.tagName === 'IMG') { element.setAttribute('src', new URL(href, document.body.dataset.resourceBase).href); }
+      if (element.tagName === 'IMG') {
+        element.dataset.paraflowPath = href;
+        element.setAttribute('src', new URL(href, document.body.dataset.resourceBase).href);
+      }
       else { element.setAttribute('href', href); element.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
         if (target.kind === 'fragment') fragmentTarget(target.fragment, href.slice(1))?.scrollIntoView();
+        else if (target.kind === 'wiki') openLink?.(target.target, true);
         else openLink?.(href);
-      }); }
+      });
+        element.dataset.paraflowLink = target.kind === 'wiki' ? target.target : href;
+      }
     }
     if (wasTop) root.scrollTop = 0;
     else if (anchor) applyAnchor(anchor, root.scrollLeft, root.scrollTop);

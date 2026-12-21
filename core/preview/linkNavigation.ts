@@ -17,7 +17,6 @@ export type LinkNavigationStatus =
       relativePath: string;
       candidates: readonly WikiCandidate[];
     }
-  | { kind: "wiki-missing" }
   | { kind: "fragment-missing"; fragment: string };
 
 type MaybePromise<T> = T | Promise<T>;
@@ -33,9 +32,7 @@ export interface PreviewLinkNavigationDependencies {
   resolveLocalMarkdown(
     relativePath: string,
   ): MaybePromise<LocalMarkdownResolution>;
-  chooseWikiCandidate(
-    candidates: readonly WikiCandidate[],
-  ): MaybePromise<WikiCandidate | undefined>;
+  openWiki(target: string): MaybePromise<void>;
   navigateFragment(
     fragment: string,
     navigationIsCurrent: () => boolean,
@@ -146,33 +143,6 @@ export function createPreviewLinkNavigation(
     );
   };
 
-  const chooseWikiTarget = (
-    target: Extract<PreviewTarget, { kind: "ambiguous" }>,
-    expectedGeneration: number,
-  ): void => {
-    let choice: MaybePromise<WikiCandidate | undefined>;
-    try {
-      choice = dependencies.chooseWikiCandidate(target.candidates);
-    } catch (error) {
-      reportAsyncError(error, expectedGeneration);
-      return;
-    }
-    void Promise.resolve(choice).then(
-      (selected) => {
-        if (!isCurrent(expectedGeneration) || selected === undefined) {
-          return;
-        }
-        runNavigation(
-          () => openNote(selected.noteId, target.heading, expectedGeneration),
-          expectedGeneration,
-        );
-      },
-      (error: unknown) => {
-        reportAsyncError(error, expectedGeneration);
-      },
-    );
-  };
-
   return {
     open(target) {
       if (destroyed || target.kind === "blocked") return false;
@@ -204,17 +174,9 @@ export function createPreviewLinkNavigation(
             );
           }
           break;
-        case "ready":
-          runNavigation(
-            () => openNote(target.noteId, target.heading, clickGeneration),
-            clickGeneration,
-          );
+        case "wiki":
+          runNavigation(() => dependencies.openWiki(target.target), clickGeneration);
           break;
-        case "missing":
-          dependencies.showStatus({ kind: "wiki-missing" });
-          break;
-        case "ambiguous":
-          chooseWikiTarget(target, clickGeneration);
       }
       return true;
     },

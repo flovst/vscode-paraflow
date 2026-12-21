@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
-const suites = ['sync', 'lifecycle', 'input-recovery', 'modes-statistics', 'math-sequence', 'math-preamble'];
+const suites = ['sync', 'lifecycle', 'input-recovery', 'modes-statistics', 'math-sequence', 'math-preamble', 'wiki', 'attachments'];
 await build({ entryPoints: suites.map(name => 'tests/' + name + '.test.ts'), bundle: true, platform: 'node', format: 'cjs', outdir: '.test-output', outExtension: { '.js': '.cjs' } });
 const result = spawnSync(process.execPath, ['--test', ...suites.map(name => '.test-output/' + name + '.test.cjs')], { stdio: 'inherit' });
 if (result.status !== 0) process.exit(result.status ?? 1);

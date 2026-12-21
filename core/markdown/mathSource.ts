@@ -32,6 +32,7 @@ export interface MathExpression {
 
 export interface MathSourceModel {
   readonly source: Text;
+  readonly tree: Tree;
   readonly expressions: readonly MathExpression[];
   continuationPrefix(expression: number, lineNumber: number): string;
 }
@@ -131,6 +132,7 @@ export function buildMathSourceModel(
 function mathModel(source: Text, tree: Tree, expressions: readonly MathExpression[]): MathSourceModel {
   return {
     source,
+    tree,
     expressions,
     continuationPrefix(expression, lineNumber) {
       let node = tree.resolveInner(expressions[expression].opening.from, 1);

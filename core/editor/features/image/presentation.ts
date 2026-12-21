@@ -74,6 +74,7 @@ class ImageWidget extends WidgetType {
       (this.center ? " paraflow-image-centered" : "");
     const image = document.createElement("img");
     const { altText, width } = this.index.images[this.image];
+    image.dataset.paraflowPath = this.index.images[this.image].resourceSource;
     image.alt = altText;
     if (width !== undefined) image.width = width;
     image.draggable = false;
