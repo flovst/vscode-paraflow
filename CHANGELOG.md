@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Use singular English units for a single word, character, line or minute in document statistics. Selection counts follow the document total, as in `1 / 3 Words`.
+
 ## 0.1.3
 
 - Complete Wiki links and headings as you type. Follow aliases, choose between matching notes and pick up file changes in the current workspace folder.

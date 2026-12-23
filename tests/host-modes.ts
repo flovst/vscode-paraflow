@@ -53,6 +53,9 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  }
  await vscode.commands.executeCommand('paraflow.chooseStatistic');
  assert.equal((await statusMenu()).items.find((item: any) => item.active).id, 'words');
+ const readingTime = (await statusMenu()).items.find((item: any) => item.id === 'minutes');
+ assert.equal(readingTime.detail, '1');
+ assert.equal(readingTime.label, 'Minute');
  const cancelled = JSON.parse(await api.testDocument(uri.toString(), { statusMenu: { action: 'escape' } }));
  assert.equal(cancelled.open, false, 'Escape closes the status menu');
  await waitFor(async () => !(await statusMenu()).open, 'cancel leaves status unchanged');

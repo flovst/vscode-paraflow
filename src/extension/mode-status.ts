@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { modes, toggleMode, type ParaFlowMode, type ViewPosition } from '../shared/modes';
 import { StatisticsCache, StatisticsRefresh } from '../shared/statistics';
-import type { StatusMenu, StatusMenuAction } from '../shared/status-menu';
+import { statisticUnits, type StatusMenu, type StatusMenuAction } from '../shared/status-menu';
 import { documentSource } from './document-source';
 interface PanelState { document: vscode.TextDocument; mode: ParaFlowMode; contentFocus: boolean; mounted: boolean; view?: ViewPosition; selectedText?: string }
 const zh = () => vscode.env.language.toLowerCase().startsWith('zh');
@@ -74,11 +74,11 @@ export class ModeStatus {
     this.counts.flush();
     const metric = vscode.workspace.getConfiguration('paraflow').get<string>('statistics.metric', 'auto');
     const { stats, selected } = this.statisticsFor(state);
+    const units = statisticUnits(stats, zh());
     return [
-      { id: 'minutes', label: label('分钟', 'Minutes'), detail: amount(stats.minutes, selected?.minutes), checked: metric === 'minutes' },
-      { id: 'lines', label: label('行', 'Lines'), detail: amount(stats.lines, selected?.lines), checked: metric === 'lines' },
-      { id: 'words', label: label('词', 'Words'), detail: amount(stats.words, selected?.words), checked: metric === 'words' },
-      { id: 'characters', label: label('字符', 'Characters'), detail: amount(stats.characters, selected?.characters), checked: metric === 'characters' },
+      ...(['minutes', 'lines', 'words', 'characters'] as const).map(id => ({
+        id, label: units[id], detail: amount(stats[id], selected?.[id]), checked: metric === id,
+      })),
       { id: 'auto', label: label('自动', 'Auto'), detail: stats.han ? label('字符', 'Characters') : label('词', 'Words'), checked: metric === 'auto' },
     ];
   }
@@ -192,7 +192,8 @@ export class ModeStatus {
     this.counts.cancel();
     const { stats, selected } = this.statisticsFor(this.panels.get(active.panel)!);
     let metric = config.get<string>('statistics.metric', 'auto'); if (metric === 'auto') metric = stats.han ? 'characters' : 'words';
-    const units = { characters: label('字符', 'Characters'), words: label('词', 'Words'), lines: label('行', 'Lines'), minutes: label('分钟', 'min') };
+    const units = statisticUnits(stats, zh());
+    if (!zh()) units.minutes = 'min';
     const key = metric as keyof typeof units;
     this.countBar.text = amount(stats[key], selected?.[key]) + ' ' + units[key];
     this.countBar.accessibilityInformation = { label: this.countBar.text };

@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { statistics, StatisticsCache, StatisticsRefresh } from '../src/shared/statistics';
 import { toggleMode } from '../src/shared/modes';
+import { statisticUnits } from '../src/shared/status-menu';
+test('statistics use the document total for each English unit and stable Chinese labels', () => {
+  const one = statistics('a');
+  assert.deepEqual(statisticUnits(one, false), { characters: 'Character', words: 'Word', lines: 'Line', minutes: 'Minute' });
+  assert.deepEqual(statisticUnits(statistics(''), false), { characters: 'Characters', words: 'Words', lines: 'Line', minutes: 'Minutes' });
+  assert.deepEqual(statisticUnits(statistics('a b\n'), false), { characters: 'Characters', words: 'Words', lines: 'Lines', minutes: 'Minute' });
+  assert.deepEqual(statisticUnits(one, true), { characters: '字符', words: '词', lines: '行', minutes: '分钟' });
+  assert.deepEqual(statisticUnits(one, true), statisticUnits(statistics('a b\n'), true));
+});
 test('six mode paths follow the confirmed matrix', () => {
  for (const [mode, source, reading] of [['LivePreview','SourceMode','ReadingView'],['ReadingView','SourceMode','LivePreview'],['SourceMode','LivePreview','ReadingView']] as const) { assert.equal(toggleMode(mode,'source'),source); assert.equal(toggleMode(mode,'reading'),reading); }
 });

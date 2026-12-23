@@ -78,7 +78,7 @@ Press `Ctrl+E` to toggle reading view or `Ctrl+/` to toggle source view.
 
 ## Installation
 
-1. In the VS Code Command Palette (`Ctrl+Shift+P`), run **Extensions: Install from VSIX…** and select `paraflow-0.1.3.vsix`.
+1. In the VS Code Command Palette (`Ctrl+Shift+P`), run **Extensions: Install from VSIX…** and select `paraflow-0.1.4.vsix`.
 2. Open a Markdown file, run **View: Reopen Editor With…**, and choose **ParaFlow**. To use it for all files of that type, choose **Configure default editor**.
 
 Search Settings for `@ext:flovst.paraflow` to customize ParaFlow.
