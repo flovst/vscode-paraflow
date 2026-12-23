@@ -392,7 +392,7 @@ export function createCalloutPresentationExtension(
         alignSelf: "center",
       },
       '.paraflow-callout-fold[aria-expanded="true"]::before': {
-        transform: "rotate(45deg)",
+        transform: "translateY(-0.12em) rotate(45deg)",
       },
       '.paraflow-callout-fold[aria-expanded="false"]::after': {
         content: '"…"',

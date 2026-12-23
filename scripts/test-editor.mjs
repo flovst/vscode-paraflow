@@ -23,6 +23,20 @@ await new Promise(resolve => setTimeout(resolve, 200));
 assert.ok(window.document.querySelector('.cm-editor'));
 assert.ok(window.document.querySelector('.cm-content').textContent.includes('正文'));
 const rootView = EditorView.findFromDOM(window.document.querySelector('.cm-editor'));
+// Happy DOM has no viewport layout. Feed the mounted inline plugin the same
+// overlapping, split and returning visible ranges that occur on scroll.
+const inline = rootView.plugins.map(p => p.value).find(p => p?.activeInlineRanges);
+const top = {from: 0, to: text.indexOf('- 第一')}, end = {from: top.to, to: text.length};
+const scroll = (...visibleRanges) => {
+  const {state} = rootView;
+  inline.update({state, startState:state, view:{state, visibleRanges}, viewportChanged:true});
+  return [inline.decorations.size, inline.activeInlineRanges.length];
+};
+const visible = scroll(top);
+assert.ok(visible[0] > 0);
+assert.deepEqual(scroll(top), visible, 'overlapping viewports do not duplicate decorations');
+scroll(top,end); scroll(end);
+assert.deepEqual(scroll(top), visible, 'returning preserves the inline projection');
 const originalPosAtCoords = rootView.posAtCoords;
 const sourceSelection = { anchor: text.indexOf('正文'), head: text.indexOf('正文') + 2 };
 binding.restoreViewState({ selection: sourceSelection });
@@ -30,7 +44,12 @@ rootView.posAtCoords = () => sourceSelection.anchor + 1; // happy-dom has no tex
 const sourceContent = rootView.contentDOM;
 sourceContent.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, button: 0 }));
 const sourceDrag = new window.Event('dragstart', { bubbles: true, cancelable: true });
-sourceContent.dispatchEvent(sourceDrag);
+const textNode = window.document.createTreeWalker(sourceContent, window.NodeFilter.SHOW_TEXT).nextNode();
+assert.ok(textNode);
+const onDragError = event => errors.push(event.message);
+window.addEventListener('error', onDragError);
+textNode.dispatchEvent(sourceDrag); // Chromium targets the text node, not the editor element.
+window.removeEventListener('error', onDragError);
 assert.equal(sourceDrag.defaultPrevented, true, 'host enables ParaFlow selected-text drag prevention in the actual mounted core');
 window.document.dispatchEvent(new window.Event('pointerup', { bubbles: true }));
 const resetDrag = new window.Event('dragstart', { bubbles: true, cancelable: true });
@@ -86,14 +105,14 @@ let passiveSettled = false;
 const passive = Promise.resolve(binding.whenInputSettled()).then(() => { passiveSettled = true; });
 await Promise.resolve();
 assert.equal(passiveSettled, false, 'passive observer waits for native completion');
-assert.equal(window.document.activeElement, imeOwner, 'observing completion never blurs the input owner');
+assert.ok(window.document.activeElement === imeOwner, 'observing completion never blurs the input owner');
 const originalHasFocus = window.document.hasFocus;
 window.document.hasFocus = () => false;
 let inputSettled = false;
 const handoff = Promise.resolve(binding.prepareToLeave()).then(() => { inputSettled = true; });
 await Promise.resolve();
 assert.equal(inputSettled, false, 'handoff waits for suspended IME');
-assert.equal(window.document.activeElement, imeOwner, 'inactive window retains composition owner');
+assert.ok(window.document.activeElement === imeOwner, 'inactive window retains composition owner');
 imeOwner.dispatchEvent(new window.CompositionEvent('compositionend', { bubbles: true, data: '你' }));
 await handoff;
 await passive;
@@ -139,9 +158,16 @@ assert.ok(text.includes('一n你'), JSON.stringify({ text, errors }));
 assert.deepEqual(errors, []);
 window.document.hasFocus = originalHasFocus;
 binding.destroy();
+// Short ASCII frontmatter and indented list separators have different heights.
+// CodeMirror samples bare text as its default line height on a viewport change.
+text = '---\naliases:\n  - note\n---\n\n- one\n  \n- two\n\n正文';
 window.document.body.dataset.nativeFind = 'true';
 const native = core.mount('live', window.document.querySelector('#editor'), session, error => errors.push(String(error)), () => {});
 await native.focus();
+for (const selector of ['.paraflow-metadata-line', '.paraflow-list-blank-gap-head']) {
+  const row = window.document.querySelector(selector);
+  assert.ok(row?.textContent.length && row.firstElementChild?.textContent === row.textContent, selector);
+}
 const nativeFind = new window.KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true });
 window.document.querySelector('.cm-content').dispatchEvent(nativeFind);
 assert.equal(nativeFind.defaultPrevented, false, 'native experiment leaves Ctrl+F unconsumed by CM');

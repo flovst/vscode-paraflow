@@ -1,6 +1,10 @@
 import { Facet } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { Decoration, EditorView } from "@codemirror/view";
 import { defaultMathPreferences, type MathPreferences } from "../markdown/mathSequence";
+
+// CodeMirror uses short, unmarked text to estimate the document line height.
+// Keep metadata and indented separators out of the body text sample.
+export const nonBodyText = Decoration.mark({});
 
 export const MATH_SOURCE_PALETTES = [
   "theme",

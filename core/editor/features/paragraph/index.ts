@@ -425,7 +425,8 @@ function structuralSeparator(
     diagramOrFormulaBoundary(state, after)
   )
     return true;
-  if (headingBlock.test(before.name) && ordinaryParagraph(state, after))
+  if (headingBlock.test(before.name) &&
+      (ordinaryParagraph(state, after) || after.name === "Blockquote"))
     return true;
   if ((listBlock.test(before.name) || before.name === "Blockquote") && ordinaryParagraph(state, after)) return true;
   if (

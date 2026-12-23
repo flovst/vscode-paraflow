@@ -740,6 +740,8 @@ function caretTab(
   excluded: readonly SourceRange[],
   created: readonly CreatedListBody[],
 ): ListEditPlan | null {
+  if (selection.head > row.body.from)
+    return literalTab(model, selection, row, excluded);
   if (row.kind === "additional")
     return additionalParagraphTab(model, row, selection, excluded, created);
   const index = row.item;

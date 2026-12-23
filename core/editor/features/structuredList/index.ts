@@ -30,7 +30,6 @@ import {
 } from "./navigation";
 import { createStructuredListPresentationExtension } from "./presentation";
 import { listPointerSelection } from "./pointer";
-import { planTerminalArrowDown } from "./terminal";
 import {
   consumeCreatedListBody,
   createStructuredListStateExtension,
@@ -345,16 +344,7 @@ export function createStructuredListEditingExtension(
         },
         ...directions.map(([key, operation]) => ({
           key,
-          run: (view: EditorView) => {
-            if (operation === "down") {
-              const terminal = planTerminalArrowDown(view);
-              if (terminal) {
-                view.dispatch(terminal);
-                return true;
-              }
-            }
-            return runListNavigation(view, operation);
-          },
+          run: (view: EditorView) => runListNavigation(view, operation),
           shift: (view: EditorView) => runListNavigation(view, operation, true),
         })),
       ]),

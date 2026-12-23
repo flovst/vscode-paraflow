@@ -1,5 +1,5 @@
 import type { Text } from "@codemirror/state";
-import type { MarkdownTree } from "../editor/markdownContext";
+import type { MarkdownNode, MarkdownTree } from "../editor/markdownContext";
 import { editorFrontmatter } from "./frontmatter";
 import { inlineHtmlElementRanges } from "./inlineHtml";
 import { parseWikiLinks } from "../preview/wikiLinks";
@@ -40,8 +40,14 @@ function scanBodyTabs(source: Text, tree: MarkdownTree): TabRanges {
     ...parseWikiLinks(text),
     ...(metadata ? [metadata] : []),
   ];
+  const bodies: MarkdownNode[] = [];
+  const prefixes = new Map<number, number>();
   tree.iterate({
     enter(node) {
+      if (/^(?:Paragraph|Task|ATXHeading[1-6]|SetextHeading[12])$/.test(node.name))
+        bodies.push(node.node);
+      if (node.name === "QuoteMark" || node.name === "TaskMarker")
+        prefixes.set(source.lineAt(node.from).from, node.to);
       if (
         /^(?:InlineCode|FencedCode|CodeBlock|HTMLBlock|HTMLTag|MathInline|MathBlock|Subscript|Superscript|Image|URL|LinkTitle|Autolink|LinkReference|FootnoteReference)$/.test(
           node.name,
@@ -53,9 +59,7 @@ function scanBodyTabs(source: Text, tree: MarkdownTree): TabRanges {
     },
   });
   const ranges: { from: number; to: number }[] = [];
-  for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
-    if (!/^(?:Paragraph|ATXHeading[1-6]|SetextHeading[12])$/.test(node.name))
-      continue;
+  for (const node of bodies) {
     // Lezer requires a space after '#'; remark also accepts a Tab separator.
     if (
       node.name === "Paragraph" &&
@@ -76,10 +80,10 @@ function scanBodyTabs(source: Text, tree: MarkdownTree): TabRanges {
       row++
     ) {
       const line = source.line(row);
-      let start = Math.max(from, line.from),
-        end = Math.min(to, line.to);
+      let start = Math.max(from, prefixes.get(line.from) ?? line.from);
+      const end = Math.min(to, line.to);
+      // Leading whitespace may be a container prefix. Trailing tabs are text.
       while (start < end && /\s/.test(text[start]!)) start++;
-      while (end > start && /\s/.test(text[end - 1]!)) end--;
       for (let position = start; position < end; position++) {
         if (
           text[position] === "\t" &&

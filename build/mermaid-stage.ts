@@ -9,10 +9,10 @@ document.head.append(policy);
 
 let next = 0;
 export function removeMermaidShadows(root: SVGSVGElement): void {
-  root.querySelectorAll('[filter]').forEach(element => element.removeAttribute('filter'));
-  root.querySelectorAll<SVGElement>('*').forEach(element => {
-    if (element.style.filter) element.style.removeProperty('filter');
-  });
+  for (const element of root.querySelectorAll<SVGElement>('[filter], [style]')) {
+    if (/shadow/i.test(element.getAttribute('filter') ?? '')) element.removeAttribute('filter');
+    if (/shadow/i.test(element.style.filter)) element.style.removeProperty('filter');
+  }
 }
 
 export const render: MermaidPreviewRenderer = async (source, dark) => {
@@ -20,6 +20,8 @@ export const render: MermaidPreviewRenderer = async (source, dark) => {
     mermaid.initialize({
       startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
       htmlLabels: false, theme: dark ? 'dark' : 'neutral', fontFamily: 'system-ui, sans-serif',
+      // The neo look injects filter rules in an SVG stylesheet.
+      themeVariables: { dropShadow: 'none' },
       flowchart: { minNodeWidth: 0, padding: 10 },
       secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges',
         'suppressErrorRendering', 'htmlLabels', 'theme', 'themeCSS', 'flowchart'],

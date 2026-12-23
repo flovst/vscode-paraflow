@@ -8,6 +8,7 @@ import {
 } from "@codemirror/state";
 import { Decoration, EditorView, keymap } from "@codemirror/view";
 import { isMap, isNode, isScalar, parseDocument } from "yaml";
+import { nonBodyText } from "../blockDisplay";
 import { editorContentOptions } from "../contentOptions";
 import { ownsEditorInputTarget } from "../interaction/exactPaste";
 import { documentFrontmatter } from "../markdownContext";
@@ -215,13 +216,14 @@ function readMetadata(doc: Text, hidden: { from: number; to: number } | null) {
   ];
   const rows = [];
   for (let number = 2; number < closing.number; number++) {
-    const { from } = doc.line(number);
-    if (!hidden || from < hidden.from || from >= hidden.to) rows.push(from);
+    const row = doc.line(number);
+    if (!hidden || row.from < hidden.from || row.from >= hidden.to) rows.push(row);
   }
-  for (const from of rows) {
-    decorations.push(line.range(from));
-    if (from === rows[0]) decorations.push(firstLine.range(from));
-    if (from === rows.at(-1)) decorations.push(lastLine.range(from));
+  for (const row of rows) {
+    decorations.push(line.range(row.from));
+    if (row.length) decorations.push(nonBodyText.range(row.from, row.to));
+    if (row === rows[0]) decorations.push(firstLine.range(row.from));
+    if (row === rows.at(-1)) decorations.push(lastLine.range(row.from));
   }
   return {
     end,

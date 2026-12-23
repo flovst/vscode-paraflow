@@ -28,7 +28,9 @@ export const selectedTextDrag = Prec.highest(
 
       private readonly captureDrag = (raw: Event) => {
         if (!this.armed || !this.view.state.facet(editorContentOptions).disableSelectedTextDrag) return;
-        const target = raw.target as Element | null;
+        const node = raw.target as Node;
+        // Chromium starts a text drag on the Text node itself.
+        const target = node.nodeType === 1 ? node as Element : node.parentElement;
         if (target?.closest('[draggable="true"], .cm-widget, .cm-widgetBuffer, [contenteditable="false"]')) return;
         raw.preventDefault();
         raw.stopPropagation();

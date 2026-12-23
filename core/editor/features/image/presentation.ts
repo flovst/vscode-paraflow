@@ -20,14 +20,15 @@ import {
   imageOwnedRanges,
   imageResolutionDecisions,
   type ImageResolutionDecision,
+  type OwnedImage,
 } from "./ownership";
-import type { ImageRange, ImageSourceIndex } from "./sourceModel";
+import type { ImageSource, ImageSourceIndex } from "./sourceModel";
 
 interface ImagePresentation {
   readonly index: ImageSourceIndex | null;
   readonly decisions: readonly ImageResolutionDecision[];
   readonly owned: readonly { readonly image: number; readonly uri: string }[];
-  readonly ownedRanges: readonly ImageRange[];
+  readonly ownedRanges: readonly OwnedImage[];
   readonly active: readonly number[];
   readonly decorations: DecorationSet;
   readonly reveal: boolean;
@@ -42,6 +43,9 @@ const batchDependencies = new WeakMap<
   LivePreviewDependencies
 >();
 const cleanup = new WeakMap<HTMLElement, () => void>();
+// Keep just the dimensions while the source entry is alive. Scrolling must
+// not retain image nodes or decoded resources for the entire document.
+const sizes = new WeakMap<ImageSource, {uri: string; width: number; height: number}>();
 
 class ImageWidget extends WidgetType {
   constructor(
@@ -73,10 +77,15 @@ class ImageWidget extends WidgetType {
       (this.companion ? " paraflow-image-companion" : "") +
       (this.center ? " paraflow-image-centered" : "");
     const image = document.createElement("img");
-    const { altText, width } = this.index.images[this.image];
-    image.dataset.paraflowPath = this.index.images[this.image].resourceSource;
-    image.alt = altText;
-    if (width !== undefined) image.width = width;
+    const entry = this.index.images[this.image];
+    image.dataset.paraflowPath = entry.resourceSource;
+    image.alt = entry.altText;
+    const size = sizes.get(entry);
+    if (entry.width !== undefined) image.width = entry.width;
+    if (size?.uri === this.uri) {
+      image.width = entry.width ?? size.width;
+      image.height = Math.round(image.width * size.height / size.width);
+    }
     image.draggable = false;
     const status = document.createElement("span");
     status.hidden = true;
@@ -90,14 +99,29 @@ class ImageWidget extends WidgetType {
     const measure = () => {
       if (alive && imageEditorVisible(view)) view.requestMeasure();
     };
+    const loaded = () => {
+      if (!alive) return;
+      const {naturalWidth: width, naturalHeight: height} = image;
+      if (width && height) {
+        sizes.set(entry, {uri: this.uri, width, height});
+        if (size && (width !== size.width || height !== size.height)) {
+          image.width = entry.width ?? width;
+          image.height = Math.round(image.width * height / width);
+        }
+      }
+      measure();
+    };
     const error = () => {
       if (!alive) return;
+      sizes.delete(entry);
+      image.removeAttribute("width");
+      image.removeAttribute("height");
       image.removeAttribute("src");
       status.textContent = "Image unavailable";
       status.hidden = false;
       measure();
     };
-    image.addEventListener("load", measure);
+    image.addEventListener("load", loaded);
     image.addEventListener("error", error);
     const detach = button
       ? attachImageWidget(view, image, button, this.index, this.image)
@@ -105,7 +129,7 @@ class ImageWidget extends WidgetType {
     cleanup.set(dom, () => {
       alive = false;
       detach?.();
-      image.removeEventListener("load", measure);
+      image.removeEventListener("load", loaded);
       image.removeEventListener("error", error);
       image.removeAttribute("src");
     });
@@ -144,19 +168,6 @@ function build(
     : decisions.flatMap((decision, image) =>
         decision.uri === undefined ? [] : [{ image, uri: decision.uri }],
       );
-  let ownedRanges = sameBatch
-    ? previous.ownedRanges
-    : owned.map((entry) => index!.images[entry.image].syntax);
-  if (
-    previous &&
-    ownedRanges.length === previous.ownedRanges.length &&
-    ownedRanges.every(
-      (range, i) =>
-        range.from === previous.ownedRanges[i].from &&
-        range.to === previous.ownedRanges[i].to,
-    )
-  )
-    ownedRanges = previous.ownedRanges;
   const active =
     previous?.index === index && state.field(inlineRevealPointerHeld)
       ? previous.active
@@ -170,15 +181,13 @@ function build(
             ? [image]
             : [];
         });
+  const sameActive = sameBatch && active.length === previous.active.length &&
+    active.every((value, i) => value === previous.active[i]);
+  const ownedRanges = sameActive ? previous.ownedRanges : owned.map(({ image }) => ({
+    ...index!.images[image].syntax, active: active.includes(image),
+  }));
   let decorations = previous?.decorations;
-  if (
-    !sameBatch ||
-    !previous ||
-    reveal !== previous.reveal ||
-    center !== previous.center ||
-    active.length !== previous.active.length ||
-    active.some((value, i) => value !== previous.active[i])
-  ) {
+  if (!sameActive || reveal !== previous.reveal || center !== previous.center) {
     const ranges: Range<Decoration>[] = owned.map(({ image, uri }) => {
       const block = index!.images[image].block,
         companion = active.includes(image),

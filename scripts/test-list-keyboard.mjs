@@ -2,11 +2,19 @@ import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { build } from 'esbuild';
-const w = new Window({url:'https://paraflow.test/',settings:{enableJavaScriptEvaluation:true,disableCSSFileLoading:true}});
-w.document.body.innerHTML='<div id="editor"></div>';w.document.body.dataset.resourceBase='https://paraflow.test/';
-const core=w.eval(await fs.readFile('dist/editor-core.js','utf8')+'\nParaFlowEditor;');
+let w, core, EditorView, cases = 0;
+const script=await fs.readFile('dist/editor-core.js','utf8')+'\nParaFlowEditor;';
 const inspector=await build({stdin:{contents:"export { EditorView } from '@codemirror/view';",resolveDir:process.cwd()},bundle:true,format:'iife',globalName:'Inspector',write:false});
-const {EditorView}=w.eval(inspector.outputFiles[0].text+'\nInspector;');
+// Each mount adds style modules to its document. Release them in batches
+// while still giving every keyboard scenario a fresh editor and history.
+async function resetWindow() {
+ await w?.happyDOM.close();
+ w = new Window({url:'https://paraflow.test/',settings:{enableJavaScriptEvaluation:true,disableCSSFileLoading:true}});
+ w.document.body.innerHTML='<div id="editor"></div>';
+ w.document.body.dataset.resourceBase='https://paraflow.test/';
+ core=w.eval(script);
+ ({EditorView}=w.eval(inspector.outputFiles[0].text+'\nInspector;'));
+}
 const errors=[];
 function mount(source){
  let text=source,revision=0;const listeners=new Set();
@@ -17,7 +25,54 @@ function mount(source){
 }
 
 function key(view,key,shiftKey=false,ctrlKey=false){const codes={Enter:13,Tab:9,Backspace:8,Delete:46,Home:36,End:35,ArrowLeft:37,ArrowRight:39,ArrowUp:38,ArrowDown:40};view.contentDOM.dispatchEvent(new w.KeyboardEvent('keydown',{key,code:key,keyCode:codes[key]??0,shiftKey,ctrlKey,bubbles:true,cancelable:true}));}
-async function setup(marked){const at=marked.indexOf('|');assert.ok(at>=0);const source=marked.replace('|','');const result=mount(source);await new Promise(r=>setTimeout(r,40));result.view.dispatch({selection:{anchor:at}});result.view.focus();return {...result,source};}
+async function setup(marked) {
+ if (cases++ % 20 === 0) await resetWindow();
+ const at=marked.indexOf('|');
+ assert.ok(at>=0);
+ const source=marked.replace('|',''), result=mount(source);
+ await new Promise(resolve=>setImmediate(resolve));
+ result.view.dispatch({selection:{anchor:at}});
+ result.view.focus();
+ return {...result,source};
+}
+// A separator is structural in Live Preview, even when its next row belongs to a list.
+for (const title of ['普通引用', '[!note] 提示\n> Callout 正文']) {
+ const marked = '## 标题|\n\n> '+title+'\n>\n> - 第一项\n> - 第二项';
+ const {binding,view,session,source}=await setup(marked);
+ for (const gap of [source.indexOf('\n\n')+1, source.indexOf('\n>\n')+2]) {
+   view.dispatch({selection:{anchor:gap}});
+   assert.ok(view.state.selection.main.head > gap, marked+' skip forward');
+   view.dispatch({selection:{anchor:gap}});
+   assert.ok(view.state.selection.main.head < gap, marked+' skip backward');
+ }
+ assert.equal(session.snapshot().text,source);
+ binding.destroy();
+}
+// A Tab after body text does not move a list item. Each tab owns its width.
+for(const marked of ['正文|', '> 引用|', '- A\n- B|', '- A\n  - B\n  - C|', '- [ ] A\n- [x] B|',
+ '> [!note] 提示\n> - 第一个列表项\n> - 另一个列表项|', '- A\n- B|C']) {
+ const {binding,view,session}=await setup(marked);
+ for(let i=1;i<=2;i++){
+  key(view,'Tab');
+  assert.equal(session.snapshot().text,marked.replace('|','\t'.repeat(i)),marked);
+  assert.equal(view.contentDOM.querySelectorAll('.paraflow-fixed-tab').length,i,marked+' fixed width');
+ }
+ binding.destroy();
+}
+for (const [before,suffix] of [['之前','+'],['之前','-'],['![图](img.png)','+'],
+ ['<details><summary>A</summary>B</details>','+'],['~~~js\nlet x\n~~~','+']]) {
+ const {binding,view,source}=await setup('Intro\n\n'+before+'\n\n> [!note]'+suffix+' |标题\n> 详细内容');
+ key(view,'ArrowLeft');
+ const head=view.state.selection.main.head;
+ assert.ok(head<=source.indexOf('\n\n>'),before+' left skips the whole callout prefix: '+head);
+ if (before==='之前') {
+  assert.equal(head,9);
+  key(view,'ArrowRight');
+  assert.equal(view.state.selection.main.head,source.indexOf('标题'),'Right lands at the title');
+ }
+ assert.equal(view.contentDOM.querySelector('.paraflow-callout-controls')?.contentEditable,'false');
+ binding.destroy();
+}
 const vectors=[
  ['continue bullet','- one|','Enter',false,'- one\n- |'],
  ['split bullet','- on|e','Enter',false,'- on\n- |e'],

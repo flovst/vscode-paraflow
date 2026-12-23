@@ -26,15 +26,39 @@ function key(target,key,options={}) {target.dispatchEvent(new w.KeyboardEvent('k
 function composition(target,phase,data='') {const event=new w.Event(phase,{bubbles:true});Object.defineProperty(event,'data',{value:data});target.dispatchEvent(event);}
 const tail=()=>w.document.querySelector('.paraflow-document-tail-input');
 const input=(target,text)=>target.dispatchEvent(new w.InputEvent('beforeinput',{inputType:'insertText',data:text,bubbles:true,cancelable:true}));
-for (const body of ['EndNeedle','# Heading','- last','> Quote']) {
+for (const body of ['EndNeedle','# Heading','- last','> Quote','[本地链接测试](../showcase/overview.md)']) {
  for (const count of [0,1]) {
   console.log('EOF case',JSON.stringify(body),count);
   const original=body+'\n'.repeat(count), t=await mount(original);
   assert.ok(tail(),`${body}: virtual destination`);
+  if (!count && body === 'EndNeedle') {
+    t.view.dispatch({selection:{anchor:body.length,head:1}});
+    t.view.focus();key(t.view.contentDOM,'ArrowRight');
+    assert.ok(w.document.activeElement === t.view.contentDOM,'a normal reverse selection ends in the paragraph');
+    assert.equal(t.view.state.selection.main.head,body.length);
+  }
+  // A direct Down starts on the last body row, before the tail owns focus.
+  for (const at of [0, Math.floor(body.length / 2), body.length]) {
+    t.select(at);key(t.view.contentDOM,'ArrowDown');
+    assert.equal(t.text(),original,'Down in the final body row must never append a newline');
+    assert.ok(w.document.activeElement === tail(),`${body} at ${at} enters the virtual row`);
+    key(tail(),'ArrowLeft');
+  }
   t.select(original.length);key(t.view.contentDOM,'ArrowRight');
-  assert.equal(w.document.activeElement,tail(),'navigation focuses tail owner');
+  assert.ok(w.document.activeElement === tail(),'navigation focuses tail owner');
   for(let i=0;i<3;i++) key(tail(),'ArrowDown');
   assert.equal(t.text(),original,'navigation does not create source lines');
+  if (body.startsWith('[')) {
+    key(tail(),'ArrowLeft',{shiftKey:true});
+    for (let i=2;i<=3;i++) {
+      key(t.view.contentDOM,'ArrowLeft',{shiftKey:true});
+      assert.equal(t.view.state.selection.main.anchor,original.length);
+      assert.equal(t.view.state.selection.main.head,original.length-i);
+      assert.ok(t.view.contentDOM.textContent.includes('overview.md'), 'the extended endpoint is visible');
+    }
+    key(t.view.contentDOM,'ArrowRight');
+    assert.ok(w.document.activeElement === tail(),'collapse to original virtual endpoint');
+  }
   key(tail(),'Backspace');assert.equal(t.text(),original,'empty Backspace does not delete source');
   t.select(original.length);key(t.view.contentDOM,'ArrowRight');input(tail(),'new');
   assert.equal(t.text(),body+'\n\nnew\n\n','first input materializes one paragraph');
@@ -42,7 +66,7 @@ for (const body of ['EndNeedle','# Heading','- last','> Quote']) {
   key(t.view.contentDOM,'z',{ctrlKey:true});assert.deepEqual(t.commands,['undo']);
   const changed=t.text();t.remote(original);assert.equal(t.text(),original);
   t.remote(changed);assert.equal(t.text(),changed);
-  await t.binding.prepareToLeave();t.binding.setMode('source');assert.equal(tail(),null,'source has no virtual owner');
+  await t.binding.prepareToLeave();t.binding.setMode('source');assert.ok(tail() === null,'source has no virtual owner');
   t.binding.setMode('live');assert.equal(t.text(),changed);t.binding.destroy();
  }
 }
@@ -60,11 +84,11 @@ for (const count of [0,1]) {
  assert.equal(t.text(),'末尾\n\n你好\n\n');await t.binding.prepareToLeave();t.binding.destroy();
 }
 for (const source of ['', '\n', '\n\n', '```js\ncode\n\n']) {
- const t=await mount(source);assert.equal(tail(),null,'blank documents and unfinished fences remain literal');t.binding.destroy();
+ const t=await mount(source);assert.ok(tail() === null,'blank documents and unfinished fences remain literal');t.binding.destroy();
 }
 for (const count of [2,3,4,5]) {
  const original='EndNeedle'+'\n'.repeat(count),t=await mount(original);
- assert.equal(tail(),null,'reuse existing editable paragraphs');
+ assert.ok(tail() === null,'reuse existing editable paragraphs');
  t.select(original.length);t.type('real');
  assert.equal(t.text(),original+'real','existing source paragraph is preserved');t.binding.destroy();
 }

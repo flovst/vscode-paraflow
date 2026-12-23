@@ -8,6 +8,7 @@ import {
 import { keymap, type EditorView } from "@codemirror/view";
 import { calloutContext } from "./context";
 import {
+  adjacentCalloutBoundary,
   calloutBoundaryIsEdge,
   calloutBoundaryTarget,
   calloutBoundaryVisible,
@@ -45,11 +46,15 @@ export function runCalloutFoldNavigation(
   const moved = vertical
     ? view.moveVertically(range, forward)
     : view.moveByChar(range, forward);
+  const nextHeader = !vertical && forward && range.head === state.doc.lineAt(range.head).to
+    ? index.callouts.find(owner => owner.header && owner.headerLine.from > range.head)
+    : undefined;
   for (const owner of index.callouts) {
     const header = owner.header;
     if (!header) continue;
     const title = header.title;
     let interval;
+    let normalizeBlockEdge = false;
     if (
       vertical &&
       owner.headerLine.from <= moved.head &&
@@ -58,6 +63,16 @@ export function runCalloutFoldNavigation(
     ) {
       if (!calloutBoundaryVisible(state, header.syntax.from)) continue;
       interval = { from: title.from, to: title.from };
+    } else if (!vertical && !forward && range.head === title.from) {
+      const previous = adjacentCalloutBoundary(state, header.syntax.from, -1);
+      if (previous === null) continue;
+      // For a projected block let its own filter map the source edge to a
+      // visible caret, instead of stepping into the hidden [!type] prefix.
+      normalizeBlockEdge = previous?.editable === null;
+      interval = previous?.editable ?? previous?.span ?? title;
+    } else if (owner === nextHeader &&
+               calloutBoundaryTarget(state, header.syntax.from, -1)?.to === range.head) {
+      interval = title;
     } else if (
       !calloutFoldRange(owner) ||
       !calloutFolded(state, header.syntax.from) ||
@@ -131,14 +146,14 @@ export function runCalloutFoldNavigation(
     });
     if (
       tr.docChanged ||
-      !tr.newSelection.eq(selection, true) ||
+      (!normalizeBlockEdge && !tr.newSelection.eq(selection, true)) ||
       tr.annotation(Transaction.addToHistory) !== false ||
       !tr.isUserEvent("select")
     )
       return false;
     view.dispatch(tr);
     return (
-      view.state.doc.eq(state.doc) && view.state.selection.eq(selection, true)
+      view.state.doc.eq(state.doc) && view.state.selection.eq(tr.newSelection, true)
     );
   }
   return false;

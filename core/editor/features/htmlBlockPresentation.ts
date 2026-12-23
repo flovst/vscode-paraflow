@@ -47,10 +47,6 @@ class HtmlBlockWidget extends WidgetType {
     const create = (node: HtmlSourceElement): HTMLElement => {
       const element = document.createElement(node.tag);
       sourcePositions.set(element, node.opening.to);
-      if (node.tag === "summary") {
-        element.contentEditable = "false";
-        element.setAttribute("aria-readonly", "true");
-      }
       if (node.tag === "details")
         (element as HTMLDetailsElement).open = node.open;
       for (const child of node.children) {
@@ -70,10 +66,10 @@ class HtmlBlockWidget extends WidgetType {
       root.textContent = this.source;
     }
     root.classList.add("paraflow-html-block");
-    if (root.tagName !== "DETAILS") root.tabIndex = 0;
-    else {
-      root.tabIndex = 0;
-      root.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown ArrowLeft ArrowRight");
+    root.tabIndex = 0;
+    for (const summary of root.querySelectorAll("summary")) {
+      summary.contentEditable = "false";
+      summary.setAttribute("aria-keyshortcuts", "F2");
     }
     root.setAttribute("aria-keyshortcuts", "F2");
     const locale = document.documentElement?.getAttribute("lang") ?? "";
@@ -125,10 +121,7 @@ class HtmlBlockWidget extends WidgetType {
       }
     });
     root.addEventListener("keydown", (event) => {
-      const key = (event as KeyboardEvent).key;
-      if (key === "F2") revealSource(event);
-      else if (root.tagName === "DETAILS" && ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(key)) {
-        event.preventDefault();
+      if ((event as KeyboardEvent).key === "F2") {
         event.stopPropagation();
         revealSource(event);
       }
@@ -194,6 +187,21 @@ const htmlBlocks = StateField.define({
   provide: (field) => EditorView.decorations.from(field),
 });
 
+// Only projected ranges are atomic. A block already opened with F2 must
+// allow normal source navigation, including the closing tag.
+export function adjacentHtmlPosition(state: EditorState, head: number, direction: number) {
+  const blocks = state.field(htmlBlocks, false);
+  if (!blocks?.size || !direction) return head;
+  let target: number | null = head;
+  blocks.between(head, head, (from, to) => {
+    if (head !== from && head !== to) return;
+    const next = direction > 0 ? to + 1 : from - 1;
+    target = next >= 0 && next <= state.doc.length ? next : null;
+    return false;
+  });
+  return target;
+}
+
 export const htmlBlockPresentation = [
   htmlEditorFocused,
   EditorView.focusChangeEffect.of((_state, focused) =>
@@ -213,17 +221,7 @@ export const htmlBlockPresentation = [
     };
   }),
   htmlBlocks,
-  EditorView.atomicRanges.computeN([htmlBlocks], (state) => [
-    () => Decoration.set(
-      htmlSourceModel(state.doc, syntaxTree(state)).blocks.map((block) =>
-        Decoration.replace({ inclusiveStart: true, inclusiveEnd: false }).range(
-          state.doc.lineAt(block.from).from,
-          state.doc.lineAt(block.to).to,
-        ),
-      ),
-      true,
-    ),
-  ]),
+  EditorView.atomicRanges.of((view) => view.state.field(htmlBlocks)),
   EditorView.baseTheme({
     ".paraflow-html-block": {
       boxSizing: "border-box",
@@ -234,10 +232,9 @@ export const htmlBlockPresentation = [
     ".cm-content .paraflow-html-block, .cm-content .paraflow-html-block *":
       { "&::selection": { backgroundColor: "transparent !important" } },
     "details.paraflow-html-block": {
-      border:
-        "1px solid var(--paraflow-rule, color-mix(in srgb, currentColor 18%, transparent))",
       borderRadius: "4px",
-      padding: "0.55em 0.8em",
+      transition: "background-color 160ms ease",
+      cursor: "default",
     },
     '&:not([data-paraflow-details-hover="false"]) details.paraflow-html-block:hover':
       {
@@ -251,7 +248,12 @@ export const htmlBlockPresentation = [
       {
         marginBlockEnd: "0",
       },
-    ".paraflow-html-block summary": { cursor: "pointer" },
+    ".paraflow-html-block summary": {
+      cursor: "pointer", lineHeight: "inherit", minHeight: "1.5em",
+    },
+    ".paraflow-html-block summary:focus-visible": {
+      outline: "1px solid var(--paraflow-accent, currentColor)", outlineOffset: "2px",
+    },
     ".paraflow-html-block p": { margin: "0.5em 0" },
   }),
 ];

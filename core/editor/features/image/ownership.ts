@@ -5,11 +5,14 @@ export interface ImageResolutionDecision {
   readonly syntax: ImageRange;
   readonly uri: string | undefined;
 }
-const noRanges: readonly ImageRange[] = [];
+export interface OwnedImage extends ImageRange {
+  readonly active: boolean;
+}
+const noRanges: readonly OwnedImage[] = [];
 const noDecisions: readonly ImageResolutionDecision[] = [];
 export const imageOwnedRanges = Facet.define<
-  readonly ImageRange[],
-  readonly ImageRange[]
+  readonly OwnedImage[],
+  readonly OwnedImage[]
 >({
   combine: (values) =>
     values.length === 0

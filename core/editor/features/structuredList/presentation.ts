@@ -7,6 +7,7 @@ import {
 } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { listBodyRowAt, listContext, listContextState } from "./context";
+import { nonBodyText } from "../../blockDisplay";
 import { plainBlockChange } from "../../plainBlockChange";
 import {
   containerPresentation,
@@ -49,6 +50,10 @@ function decorations(
   for (const run of context.blankRuns) {
     const singleGap = run.rows.length === 1 && !run.opaqueBoundary;
     for (const row of run.rows) {
+      if (row.kind !== "editable") {
+        const { to } = state.doc.lineAt(row.from);
+        if (to > row.from) ranges.push(nonBodyText.range(row.from, to));
+      }
       if (separators.has(row.from) && row.kind !== "editable") {
         ranges.push(Decoration.line({
           class: "paraflow-list-marker-exit-gap paraflow-paragraph-folded",

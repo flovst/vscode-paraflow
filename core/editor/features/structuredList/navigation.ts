@@ -261,6 +261,17 @@ export function runListNavigation(
   } else {
     // CM's third parameter is a pixel distance, not its persistent horizontal goal.
     moved = view.moveVertically(range, forward);
+    if (row) {
+      // When the horizontal goal falls in the marker gutter, hit-testing
+      // can miss the entire next item. Keep the first visible body in range.
+      const adjacent = forward ? row.line.to + 1 : row.line.from - 1;
+      if (forward ? moved.head > adjacent : moved.head < adjacent) {
+        const next = listBodyRowAt(context, adjacent);
+        if (next && (forward ? moved.head > next.line.to : moved.head < next.line.from) &&
+            view.lineBlockAt(next.body.from).height > 0)
+          moved = cursorAt(moved, next.body.from);
+      }
+    }
     if (
       !row &&
       !listBodyRowAt(context, moved.head) &&

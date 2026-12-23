@@ -365,6 +365,8 @@ export function sourceAppearance(settings: EditorDisplaySettings) {
       ".cm-gutters.cm-gutters-before:has(> .cm-lineNumbers)": {
         borderWidth: "0",
         borderInlineEnd: "0",
+        // Keep the gutter bridge below CodeMirror's cursor at fractional zoom.
+        zIndex: "100",
         backgroundColor: "var(--paraflow-background, Canvas)",
         ...(settings.sourceLineNumberPosition === "editor-left"
           ? {
@@ -374,6 +376,9 @@ export function sourceAppearance(settings: EditorDisplaySettings) {
       },
       '.cm-gutters .cm-activeLineGutter': { transform: 'translateY(var(--paraflow-active-gutter-y, 0px))' },
       '.cm-gutters .cm-activeLineGutter, .cm-content .cm-activeLine': { backgroundColor: sourceActiveLine },
+      // The selection layer is behind the text. Keep the active line clear
+      // while selecting, so an opaque highlight never covers the glyphs.
+      '&:has(.cm-selectionBackground) .cm-content .cm-activeLine': { backgroundColor: 'transparent' },
       ...(settings.sourceLineNumberPosition === 'body-left' ? {
         '.cm-lineNumbers': { overflow: 'visible', order: '1' },
         '.cm-lineNumbers .cm-activeLineGutter': { position: 'relative', backgroundColor: sourceActiveLine },
@@ -381,14 +386,6 @@ export function sourceAppearance(settings: EditorDisplaySettings) {
       } : {}),
     }),
     EditorView.baseTheme({
-      '.cm-editor:has(.cm-content[data-paraflow-editor-mode="source"]) .cm-selectionLayer': {
-        zIndex: "3",
-        pointerEvents: "none",
-      },
-      '.cm-editor:has(.cm-content[data-paraflow-editor-mode="source"]) .cm-cursorLayer': {
-        zIndex: "4",
-        pointerEvents: "none",
-      },
       '.cm-content[data-paraflow-editor-mode="source"]': {
         fontFamily: "var(--paraflow-font-family, system-ui, sans-serif)",
         lineHeight: "var(--paraflow-document-line-height, 1.6)",

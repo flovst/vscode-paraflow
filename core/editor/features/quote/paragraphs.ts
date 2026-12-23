@@ -17,6 +17,15 @@ export function quoteParagraphRuns(
 ): readonly QuoteParagraphRun[] {
   const runs: QuoteParagraphRun[] = [];
   const rows = model.rows;
+  // List paragraphs have their own editor. Their edges still delimit the
+  // surrounding quote's empty lines, just as nested blockquotes do.
+  const listStarts = new Map<number, number>();
+  const listEnds = new Set<number>();
+  for (const leaf of model.opaque) {
+    if (leaf.kind !== "ListBody" && leaf.kind !== "Task") continue;
+    listStarts.set(leaf.owned.from, leaf.syntax.from);
+    listEnds.add(leaf.owned.to);
+  }
   const adjacent = (left: QuoteBodyRow, right: QuoteBodyRow): boolean =>
     left.quote === right.quote && left.line.to + 1 === right.line.from;
   for (let index = 0; index < rows.length; index += 1) {
@@ -47,8 +56,10 @@ export function quoteParagraphRuns(
     );
     const before =
       beforeRow?.line.to ??
-      (beforeChild ? model.source.lineAt(beforeChild.syntax.to).to : null);
-    const after = afterRow?.bodyFrom ?? afterChild?.syntax.from ?? null;
+      (beforeChild ? model.source.lineAt(beforeChild.syntax.to).to :
+        listEnds.has(first.line.from - 1) ? first.line.from - 1 : null);
+    const after = afterRow?.bodyFrom ?? afterChild?.syntax.from ??
+      listStarts.get(rows[end].line.to + 1) ?? null;
     const slots = [
       ...(before !== null ? [before] : []),
       ...rows.slice(index, end + 1).map((row) => row.bodyFrom),

@@ -63,7 +63,7 @@ export function calloutBoundaryVisible(
   );
 }
 
-function adjacent(
+export function adjacentCalloutBoundary(
   state: EditorState,
   headerFrom: number,
   direction: -1 | 1,
@@ -213,7 +213,7 @@ export function calloutBoundaryTarget(
   headerFrom: number,
   direction: -1 | 1,
 ): CalloutRange | null {
-  return adjacent(state, headerFrom, direction)?.editable ?? null;
+  return adjacentCalloutBoundary(state, headerFrom, direction)?.editable ?? null;
 }
 
 export function calloutBoundaryIsEdge(
@@ -221,5 +221,5 @@ export function calloutBoundaryIsEdge(
   headerFrom: number,
   direction: -1 | 1,
 ): boolean {
-  return adjacent(state, headerFrom, direction) === undefined;
+  return adjacentCalloutBoundary(state, headerFrom, direction) === undefined;
 }

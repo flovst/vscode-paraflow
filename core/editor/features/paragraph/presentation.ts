@@ -25,6 +25,9 @@ import {
   paragraphRunState,
   structuralBoundaryGaps,
 } from ".";
+import { calloutContext } from "../callout/context";
+import { documentTailSelection } from "./virtualTail";
+import { adjacentHtmlPosition } from "../htmlBlockPresentation";
 import { EDITOR_TYPOGRAPHY } from "../../themes/appearance";
 import { deferCodeCompositionEnd } from "../codeBlock/composition";
 import {
@@ -93,13 +96,36 @@ export function paragraphSelectionFilter(
   )
     return transaction;
   const range = transaction.newSelection.main;
-  const direction = range.head - transaction.startState.selection.main.head;
-  const head = normalizedParagraphCaret(
+  const previousHead = transaction.startState.selection.main.head;
+  const direction = transaction.isUserEvent("select.fromTail") ? -1 : range.head - previousHead;
+  let head = normalizedParagraphCaret(
     transaction.state,
     range.head,
     direction,
     Boolean(transaction.selection),
   );
+  // A block-sized caret at a replacement edge obscures the whole preview.
+  // Step past the block and its layout separator, retaining authored rows.
+  if (transaction.isUserEvent("select") && !transaction.isUserEvent("select.pointer") &&
+      !transaction.isUserEvent("select.tail")) {
+    const state = transaction.state;
+    for (;;) {
+      const next = adjacentHtmlPosition(state, head, direction);
+      if (next === head) break;
+      if (range.empty && direction > 0 && (next === null || next === state.doc.length)) {
+        const tail = documentTailSelection(state);
+        if (tail) return [transaction, { ...tail, sequential: true }];
+      }
+      if (next === null) {
+        if (range.empty) head = previousHead;
+        break;
+      }
+      const target = normalizedParagraphCaret(state, next, direction, true);
+      if (direction > 0 ? target <= head : target >= head) break;
+      const header = direction > 0 && calloutContext(state)?.callouts.find(c => c.headerLine.from === target)?.header;
+      head = header ? header.title.from : target;
+    }
+  }
   return head === range.head
     ? transaction
     : [

@@ -156,16 +156,24 @@ export function runQuoteNavigation(
     if (operation === "end" && moved.head === range.head) return false;
   } else {
     const vertical = operation === "up" || operation === "down";
+    // Let list navigation resolve the adjacent item before a distant quote hit.
+    const lists = listContext(state);
+    if (vertical && !row && lists && listBodyRowAt(lists, range.head)) return false;
     moved = vertical
       ? view.moveVertically(range, forward)
       : view.moveByChar(range, forward);
     const gap = quoteParagraphRuns(context.model, context.createdBodies)
       .flatMap((run) => run.gaps)
-      .find((gap) =>
-        forward
+      .find((gap) => {
+        // A vertical hit at the left margin can skip a whole indented list.
+        // Stop at the first body across the separator on this visual step.
+        if (vertical && row && (forward
+          ? gap.from === row.line.to && moved.head > gap.from
+          : gap.to === row.bodyFrom && moved.head < gap.to)) return true;
+        return forward
           ? gap.from <= range.head && range.head < gap.to
-          : gap.from < range.head && range.head <= gap.to,
-      );
+          : gap.from < range.head && range.head <= gap.to;
+      });
     if (
       gap &&
       (!vertical || (forward ? moved.head > gap.from : moved.head < gap.to))

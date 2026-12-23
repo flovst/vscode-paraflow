@@ -854,7 +854,7 @@ function describeState(
         if (node.name === "Image") {
           const matches = (range: LivePreviewRange) =>
             range.from === node.from && range.to === node.to;
-          const owned = state.facet(imageOwnedRanges).some(matches);
+          const owned = state.facet(imageOwnedRanges).find(matches);
           const marks = childNodes(node, "LinkMark");
           const url = childNodes(node, "URL")[0];
           if (!url) {
@@ -891,9 +891,8 @@ function describeState(
           }
           if (marks.length < 2) return false;
           const title = childNodes(node, "LinkTitle")[0];
-          const from = owned ? state.doc.lineAt(node.from).from : node.from;
-          const to = owned ? state.doc.lineAt(node.to).to : node.to;
-          if (isActive(from, to, options.selections)) {
+          // The image owner freezes its reveal state until pointer release.
+          if (owned?.active ?? isActive(node.from, node.to, options.selections)) {
             const styles = markdownLinkSourceStyles(source, marks, url, title);
             for (const escape of nestedRanges(node, escapeNodeNames))
               styles.push(
@@ -1043,6 +1042,9 @@ function describeState(
         if (
           owner &&
           (selection.from === selection.to ||
+            // Extending from the virtual tail can put the endpoint in a
+            // hidden URL. Reveal that endpoint, not links crossed in full.
+            (owner.kind === "Link" && owner.from < position && position < owner.to) ||
             (owner.body.from <= position && position <= owner.body.to))
         ) {
           active.add(owner);
@@ -1294,7 +1296,7 @@ function viewportDecorationSet(
 export function livePreviewUpdateRequiresRebuild(
   update: Pick<ViewUpdate, "docChanged" | "viewportChanged" | "selectionSet">,
 ): boolean {
-  return update.docChanged || update.selectionSet;
+  return update.docChanged || update.viewportChanged || update.selectionSet;
 }
 
 export function livePreviewExtension(
@@ -1389,26 +1391,6 @@ export function livePreviewExtension(
 
         update(update: ViewUpdate): void {
           const pointerHeld = update.state.field(inlineRevealPointerHeld);
-          const viewportOnly = update.viewportChanged && !update.docChanged && !update.selectionSet;
-          if (viewportOnly) {
-            const projection = viewportDecorationSet(
-              update.view.state,
-              update.view.visibleRanges,
-              dependencies,
-              pointerHeld ? this.frozenInlineRanges : undefined,
-            );
-            const additions: ReturnType<Decoration["range"]>[] = [];
-            projection.decorations.between(0, update.state.doc.length, (from, to, value) => {
-              additions.push(value.range(from, to));
-            });
-            this.decorations = this.decorations.update({
-              filter: (from, to) => update.view.visibleRanges.some(range => from < range.to && to > range.from),
-              add: additions,
-            });
-            this.activeInlineRanges = [...this.activeInlineRanges, ...projection.activeInlineRanges];
-            this.pointerHeld = pointerHeld;
-            return;
-          }
           if (
             !livePreviewUpdateRequiresRebuild(update) &&
             syntaxTree(update.startState) === syntaxTree(update.state) &&
@@ -1427,6 +1409,7 @@ export function livePreviewExtension(
           if (pointerHeld && !this.pointerHeld)
             this.frozenInlineRanges = this.activeInlineRanges;
           this.pointerHeld = pointerHeld;
+          // The projection already covers all visible ranges, including overlaps.
           const projection = viewportDecorationSet(
             update.view.state,
             update.view.visibleRanges,

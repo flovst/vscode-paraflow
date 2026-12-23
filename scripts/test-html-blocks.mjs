@@ -25,6 +25,36 @@ function mount(mode, text) {
   return { root, view, links, destroy() { view.destroy(); root.remove(); } };
 }
 
+for (const open of ['', ' open']) {
+  const block = '<details'+open+'>\n<summary>展开</summary>\n\n内容\n\n</details>';
+  const text = '前一段\n\n'+block+'\n\n后一段';
+  const {root,view,destroy}=mount('live',text);
+  const content=root.querySelector('.cm-content'), after=text.indexOf('后一段');
+  for (const [key,at,to] of [['ArrowRight',3,after],['ArrowLeft',after,3]]) {
+    view.restoreViewState({selection:{anchor:at,head:at}});
+    content.dispatchEvent(new window.KeyboardEvent('keydown',{key,keyCode:key==='ArrowRight'?39:37,bubbles:true,cancelable:true}));
+    assert.equal(view.viewState().selection.head,to,key+' traverses the projected block and its separators');
+  }
+  const summary=root.querySelector('summary');
+  assert.equal(summary.isContentEditable,false);
+  summary.dispatchEvent(new window.KeyboardEvent('keydown',{key:'F2',bubbles:true,cancelable:true}));
+  assert.ok(content.textContent.includes('<summary>展开</summary>'),'F2 still reveals source');
+  destroy();
+  for (const first of [true, false]) {
+    const edge = mount('live', first ? block+'\n\n后一段' : '前一段\n\n'+block);
+    const at = first ? block.length + 2 : 3;
+    edge.view.restoreViewState({selection:{anchor:at,head:at}});
+    await edge.view.focus();
+    edge.root.querySelector('.cm-content').dispatchEvent(new window.KeyboardEvent('keydown',{
+      key:first?'ArrowLeft':'ArrowRight', keyCode:first?37:39, bubbles:true, cancelable:true,
+    }));
+    await Promise.resolve();
+    if (first) assert.equal(edge.view.viewState().selection.head,at,'no caret on a leading preview');
+    else assert.ok(document.activeElement?.matches('.paraflow-document-tail-input'),'trailing preview leads to virtual row');
+    edge.destroy();
+  }
+}
+
 for (const mode of ['live', 'reading']) {
   const text = [clip, example, 'After the section'].join('\n\n');
   const { root, view, destroy } = mount(mode, text);

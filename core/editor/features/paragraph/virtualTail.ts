@@ -1,5 +1,5 @@
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
-import { StateEffect, StateField } from "@codemirror/state";
+import { StateEffect, StateField, type EditorState } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
 import { documentText } from "../../../markdown/documentText";
 import { documentTail } from "./documentTail";
@@ -8,11 +8,19 @@ import { tableExit } from "../table/exitState";
 // Virtual end-of-document behavior (PAR-EOF-01).
 // The tail is an input owner, like a table cell. Navigation never writes source;
 // native composition stays in its DOM until commit, including cancellation.
-const activate = StateEffect.define<boolean>();
-const active = StateField.define({ create: () => false, update(value, tr) {
+// With no final LF a real paragraph end and the virtual input share a source
+// offset. Remember which one owns a reverse selection until it collapses.
+type TailOwner = "caret" | "anchor" | null;
+const activate = StateEffect.define<TailOwner>();
+const active = StateField.define<TailOwner>({ create: () => null, update(value, tr) {
   const effect = tr.effects.find(effect => effect.is(activate));
   if (effect) return effect.value;
-  if (tr.docChanged || tr.state.readOnly || tr.selection && (!tr.newSelection.main.empty || tr.newSelection.main.head !== tr.newDoc.length)) return false;
+  if (tr.docChanged || tr.state.readOnly) return null;
+  if (tr.selection) {
+    const range = tr.newSelection.main;
+    if (range.anchor !== tr.newDoc.length) return null;
+    if (value === "caret" && !range.empty || value === "anchor" && range.empty) return null;
+  }
   return value;
 }});
 const owners = new WeakMap<EditorView, HTMLElement>();
@@ -64,7 +72,7 @@ class Tail extends WidgetType {
         consume(event); const tail = documentTail(view.state); if (!tail) return;
         const head = event.shiftKey && event.key === "ArrowUp" ? view.state.doc.lineAt(tail.end).from
           : event.shiftKey && event.key === "ArrowLeft" && !tail.count ? view.moveByChar(view.state.selection.main, false).head : tail.end;
-        view.dispatch({selection: {anchor: event.shiftKey ? tail.length : head, head}, effects: activate.of(false), userEvent: "select"}); view.focus();
+        view.dispatch({selection: {anchor: event.shiftKey ? tail.length : head, head}, effects: activate.of(event.shiftKey && head !== tail.length ? "anchor" : null), userEvent: "select.fromTail"}); view.focus();
       } else if (["ArrowDown","ArrowRight","Delete","End"].includes(event.key)) consume(event);
       else if (event.key === "Enter") { consume(event); commit("", "input.type", true); }
     });
@@ -75,9 +83,9 @@ class Tail extends WidgetType {
       if (!drag || event.pointerId !== drag.id || !(event.buttons & 1) || !valid()) return;
       const head = event.clientY >= row.getBoundingClientRect().top ? view.state.doc.length
         : view.posAtCoords({x:event.clientX, y:event.clientY}, false);
-      if (head === drag.anchor && view.state.field(active)) return;
+      if (head === drag.anchor && view.state.field(active) === "caret") return;
       event.preventDefault();
-      view.dispatch({selection: {anchor:drag.anchor, head}, effects:activate.of(false), userEvent:"select.pointer", scrollIntoView:true});
+      view.dispatch({selection: {anchor:drag.anchor, head}, effects:activate.of(drag.anchor === view.state.doc.length && head !== drag.anchor ? "anchor" : null), userEvent:"select.pointer", scrollIntoView:true});
       view.focus();
     };
     const end = () => {
@@ -91,7 +99,7 @@ class Tail extends WidgetType {
       event.preventDefault();
       const anchor = event.shiftKey ? view.state.selection.main.anchor : view.state.doc.length;
       if (event.shiftKey) {
-        view.dispatch({selection:{anchor, head:view.state.doc.length}, effects:activate.of(false), userEvent:"select.pointer"});
+        view.dispatch({selection:{anchor, head:view.state.doc.length}, effects:activate.of(null), userEvent:"select.pointer"});
         view.focus();
       } else enterDocumentTail(view);
       drag = {id:event.pointerId, anchor};
@@ -106,14 +114,19 @@ class Tail extends WidgetType {
   destroy(dom: HTMLElement) { (dom as HTMLElement & {release?: () => void}).release?.(); }
 }
 
+export function documentTailSelection(state: EditorState) {
+  const tail = documentTail(state);
+  if (!tail || tail.count >= 2 || state.field(active,false) === undefined || state.readOnly) return null;
+  return { selection: { anchor: tail.length }, effects: activate.of("caret"), userEvent: "select.tail" };
+}
 export function enterDocumentTail(view: EditorView): boolean {
-  const tail = documentTail(view.state);
-  if (!tail || tail.count >= 2 || view.state.field(active,false) === undefined || view.state.readOnly) return false;
-  view.dispatch({selection: {anchor: tail.length}, effects: activate.of(true), userEvent: "select"});
+  const selection = documentTailSelection(view.state);
+  if (!selection) return false;
+  view.dispatch(selection);
   return restoreDocumentTailFocus(view);
 }
 export function restoreDocumentTailFocus(view: EditorView): boolean {
-  if (!view.state.field(active,false)) return false;
+  if (view.state.field(active,false) !== "caret") return false;
   const input = owners.get(view); if (!input) return false;
   input.focus({preventScroll:true}); const selection = view.dom.ownerDocument!.getSelection();
   selection?.collapse(input,0); input.scrollIntoView({block:"nearest"}); return true;
@@ -135,11 +148,17 @@ export function createDocumentTailExtension() {
         if (enterDocumentTail(view)) { event.preventDefault(); event.stopImmediatePropagation(); }
         return;
       }
-      if (event.target !== view.contentDOM || event.defaultPrevented || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || view.composing || !view.state.selection.main.empty) return;
+      if (event.target !== view.contentDOM || event.defaultPrevented || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || view.composing) return;
+      const selection = view.state.selection.main;
+      if (!selection.empty && !(event.key === "ArrowRight" && view.state.field(active) === "anchor")) return;
       const tail = documentTail(view.state); if (!tail || tail.count >= 2) return;
-      const head = view.state.selection.main.head;
+      const head = selection.head;
       const lastRow = view.state.doc.lineAt(tail.end);
-      if ((event.key === "ArrowRight" && head >= tail.end) || (event.key === "ArrowDown" && head >= lastRow.from && head >= view.moveVertically(view.state.selection.main,true).head)) {
+      // A wrapped line may still have a following visual row. Looking at the
+      // end of this row also works when moving down would land on a folded LF.
+      if ((event.key === "ArrowRight" && (!selection.empty || head >= tail.end)) ||
+          (event.key === "ArrowDown" && head >= lastRow.from &&
+            (head >= tail.end || view.moveToLineBoundary(selection, true, true).head >= tail.end))) {
         if (enterDocumentTail(view)) { event.preventDefault(); event.stopImmediatePropagation(); }
       }
     };
@@ -162,7 +181,22 @@ export function createDocumentTailExtension() {
     };
     view.contentDOM.addEventListener("beforeinput", replace, true);
     view.dom.addEventListener("keydown",key,true); view.contentDOM.addEventListener("mousedown",pointer);
-    return {destroy(){view.contentDOM.removeEventListener("beforeinput",replace,true);view.dom.removeEventListener("keydown",key,true);view.contentDOM.removeEventListener("mousedown",pointer);owners.delete(view);}};
+    return {
+      update(update) {
+        // A selection filter can route a key past the last preview. Its
+        // virtual input becomes focusable only after the DOM update.
+        if (update.selectionSet && update.state.field(active) === "caret")
+          queueMicrotask(() => {
+            if (view.dom.ownerDocument.activeElement === view.contentDOM) restoreDocumentTailFocus(view);
+          });
+      },
+      destroy() {
+        view.contentDOM.removeEventListener("beforeinput",replace,true);
+        view.dom.removeEventListener("keydown",key,true);
+        view.contentDOM.removeEventListener("mousedown",pointer);
+        owners.delete(view);
+      },
+    };
   }), EditorView.editorAttributes.of(view => {
     const range = view.state.selection.main;
     return {class: !range.empty && range.head === view.state.doc.length && documentTail(view.state)?.count === 1
