@@ -44,4 +44,46 @@ appearance('night', 17);
 assert.deepEqual(applied, [['vscode', undefined], ['github', 20], ['night', 17]]);
 assert.deepEqual(sent.filter(message => message.type === 'error'), []);
 await w.happyDOM.close();
+
+// Reuse the real theme Webview markup. Reopening from another root must
+// retarget the same panel, and a slider drag commits only on change.
+const written = [], updates = [];
+let owner = 'one', receive, loads=0, html;
+const panel = {reveal(){},onDidDispose(){},webview:{
+  set html(value){html=value;loads++}, onDidReceiveMessage(f){receive=f},
+  postMessage(message){updates.push(message);return true},
+}};
+const host = {
+  env:{language:'zh-cn'}, ViewColumn:{Active:1}, ConfigurationTarget:{WorkspaceFolder:5},
+  window:{createWebviewPanel:()=>panel,activeColorTheme:{kind:2}},ColorThemeKind:{Dark:2,HighContrast:3},
+  workspace:{workspaceFile:{},getConfiguration:(_,doc)=>({
+    get:(key,fallback)=>key==='appearance.editorZoom'?107:fallback,inspect:()=>({workspaceFolderValue:100}),
+    update:async(key,value,scope)=>{written.push([doc,key,value,scope])},
+  })},
+};
+const themeBundle = await build({entryPoints:['src/extension/theme-manager.ts'],bundle:true,format:'cjs',external:['vscode'],write:false});
+const module={exports:{}};
+new Function('module','require',themeBundle.outputFiles[0].text)(module,()=>host);
+const manager=new module.exports.ThemeManager(()=>owner);
+manager.open();
+const themeWindow=new Window({settings:{enableJavaScriptEvaluation:true,suppressInsecureJavaScriptEnvironmentWarning:true}});
+const doc=themeWindow.document;
+doc.documentElement.innerHTML=html;
+const zoom=doc.querySelector('main input[type=range]');
+assert.ok(zoom && doc.querySelector('main #accent'),'all controls share the centered container');
+assert.equal(doc.querySelectorAll('main [data-theme]').length,6);
+assert.equal(doc.querySelectorAll('[data-theme="github"] svg').length,2);
+assert.equal(doc.querySelectorAll('[data-theme="night"] svg').length,1);
+themeWindow.acquireVsCodeApi=()=>({postMessage:m=>receive(m)});
+themeWindow.eval(doc.querySelector('script').textContent);
+themeWindow.dispatchEvent(new themeWindow.MessageEvent('message',{data:updates.at(-1)}));
+assert.equal(zoom.value,'107');
+owner='two';manager.open();
+zoom.value='93';zoom.dispatchEvent(new themeWindow.Event('input'));
+assert.equal(written.length,0);
+assert.equal(doc.querySelector('output').textContent,'93%');
+zoom.dispatchEvent(new themeWindow.Event('change'));
+assert.deepEqual(written,[['two','appearance.editorZoom',93,5]]);
+assert.equal(loads,1,'config updates preserve controls and focus');
+await themeWindow.happyDOM.close();
 console.log('Appearance order passed during composition, delayed acknowledgment and subsequent updates.');

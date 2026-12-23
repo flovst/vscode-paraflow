@@ -45,8 +45,8 @@ export function configureAppearance(id: string, settings: Record<string, unknown
     if (value != null && value !== '') root.style.setProperty(prop, String(value) + unit);
     else if (!properties.includes(variable)) root.style.removeProperty(prop);
   }
-  const zoom = Number(settings['appearance.editorZoom']);
-  const scale = Number.isFinite(zoom) && zoom >= 80 && zoom <= 120 ? zoom / 100 : 1;
+  const zoom = settings['appearance.editorZoom'];
+  const scale = typeof zoom === 'number' && Number.isInteger(zoom) && zoom >= 80 && zoom <= 120 ? zoom / 100 : 1;
   root.style.setProperty('--paraflow-editor-zoom', String(scale));
   root.style.setProperty('--paraflow-heading-scale', String(scale));
   const flags = document.body.dataset;

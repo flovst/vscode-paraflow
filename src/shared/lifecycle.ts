@@ -4,6 +4,14 @@ export async function prepareCommand(prepare: () => void | Promise<void>, settle
   if (await settled()) run();
 }
 
+// A preceding native save can clear isDirty after the next edit has already
+// reached the extension host. Only the originating panel can identify that edit.
+export function needsSettledSave(document: {version: number; isClosed: boolean; isDirty: boolean},
+  settledVersion: number, editAfterBlur: number | undefined) {
+  return !document.isClosed && document.version === settledVersion &&
+    (document.isDirty || editAfterBlur === settledVersion);
+}
+
 /** A recovery receipt authorizes only the exact text successfully preserved. */
 export class RecoveryGuard {
   private serial = 0;

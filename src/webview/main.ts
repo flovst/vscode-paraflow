@@ -245,7 +245,11 @@ async function switchMode(next: ParaFlowMode) {
 function publishFocus() {
   const active = document.activeElement;
   const focused = !!active && editor.contains(active) && !active.closest('.paraflow-document-search, input, textarea, select, button');
-  vscode.postMessage({ type: 'contentFocus', focused });
+  // Heading/inline commands operate on the root Markdown selection. A cell,
+  // read-only view or toolbar has its own keyboard handling.
+  const format = focused && mode !== 'ReadingView' && !sync.conflict &&
+    active.matches('.cm-content[contenteditable=true], .paraflow-document-tail-input');
+  vscode.postMessage({ type: 'contentFocus', focused, format });
 }
 document.addEventListener('focusin', publishFocus);
 document.addEventListener('focusout', () => queueMicrotask(publishFocus));

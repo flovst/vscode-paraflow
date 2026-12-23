@@ -14,6 +14,29 @@ function mount(source){
  const binding=core.mount('live',w.document.querySelector('#editor'),session,e=>errors.push(String(e)),()=>{});
  return {binding,session,view:EditorView.findFromDOM(w.document.querySelector('.cm-editor'))};
 }
+{
+ const source='Before\n\n![本地图片](image.png)\n\nAfter';
+ const {binding,view,session}=mount(source);
+ const img=()=>view.dom.querySelector('.paraflow-image-preview img');
+ const first=img();
+ Object.defineProperties(first,{naturalWidth:{value:640},naturalHeight:{value:320}});
+ first.dispatchEvent(new w.Event('load'));
+ view.dispatch({selection:{anchor:source.indexOf('图片')}});
+ const styles=()=>[...view.contentDOM.querySelectorAll('.cm-line')].find(line=>line.textContent.includes('image.png'))?.querySelectorAll('span').length;
+ const active=styles();
+ assert.ok(active>0,'image source is highlighted');
+ assert.equal(img().getAttribute('width'),'640','a remounted image reserves its natural size before loading');
+ assert.equal(img().getAttribute('height'),'320');
+ view.contentDOM.dispatchEvent(new w.MouseEvent('mousedown',{button:0,bubbles:true}));
+ view.dispatch({selection:{anchor:1}});
+ assert.ok(view.dom.querySelector('.paraflow-image-companion'));
+ assert.equal(styles(),active,'holding outside the image retains the source and its styles');
+ w.document.dispatchEvent(new w.MouseEvent('mouseup',{button:0,bubbles:true}));
+ await Promise.resolve();
+ assert.equal(styles(),undefined,'release hides the source');
+ assert.equal(session.snapshot().text,source);
+ binding.destroy();
+}
 // A single Markdown separator next to a standalone image is presentation spacing.
 // It must not accept a caret; extra blank source paragraphs remain editable.
 for(const source of ['![alt](image.png)\n\nAfter','Before\n\n![alt](image.png)','```js\nx\n```\n\n![alt](image.png)', '- Bullet\n\n1. Ordered', '| A |\n| - |\n| B |\n\n<table><tr><td>C</td></tr></table>']){
@@ -69,6 +92,13 @@ for(const source of ['![alt](image.png)\n\nAfter','Before\n\n![alt](image.png)',
  assert.equal(w.document.body.dataset.indent,'true');
  assert.equal(w.document.body.dataset.disableTextDrag,'false');
  assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-accent'),'#ea4400');
+ const zoom=props['paraflow.appearance.editorZoom'];
+ assert.deepEqual([zoom.minimum,zoom.default,zoom.maximum],[80,100,120]);
+ assert.equal(zoom.enum,undefined);
+ for(const [zoom, scale] of [[80,'0.8'], [95,'0.95'], [100,'1'], [107,'1.07'], [79,'1'], [121,'1'], [95.4,'1']]) {
+  core.configureAppearance('github',{ 'appearance.editorZoom':zoom });
+  assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-editor-zoom'),scale);
+ }
  core.configureAppearance('github',{ 'appearance.editorZoom':120, 'editing.bodyTabMode':'tab-stops', 'editing.bodyTabSize':4, 'source.tabSize':1 });
  assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-editor-zoom'),'1.2');
  assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-heading-scale'),'1.2');

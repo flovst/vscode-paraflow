@@ -780,42 +780,42 @@
       {
         "command": "paraflow.context.bold",
         "key": "ctrl+b",
-        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.formatFocus && !terminalFocus && !inQuickOpen"
       },
       {
         "command": "paraflow.context.italic",
         "key": "ctrl+i",
-        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.formatFocus && !terminalFocus && !inQuickOpen"
       },
       {
         "command": "paraflow.context.heading-1",
         "key": "ctrl+1",
-        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.formatFocus && !terminalFocus && !inQuickOpen"
       },
       {
         "command": "paraflow.context.heading-2",
         "key": "ctrl+2",
-        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.formatFocus && !terminalFocus && !inQuickOpen"
       },
       {
         "command": "paraflow.context.heading-3",
         "key": "ctrl+3",
-        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.formatFocus && !terminalFocus && !inQuickOpen"
       },
       {
         "command": "paraflow.context.heading-4",
         "key": "ctrl+4",
-        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.formatFocus && !terminalFocus && !inQuickOpen"
       },
       {
         "command": "paraflow.context.heading-5",
         "key": "ctrl+5",
-        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.formatFocus && !terminalFocus && !inQuickOpen"
       },
       {
         "command": "paraflow.context.heading-6",
         "key": "ctrl+6",
-        "when": "activeCustomEditorId == paraflow.editor && paraflow.contentFocus && !terminalFocus && !inQuickOpen"
+        "when": "activeCustomEditorId == paraflow.editor && paraflow.formatFocus && !terminalFocus && !inQuickOpen"
       }
     ],
     "configuration": [
@@ -931,16 +931,8 @@
             "default": 100,
             "description": "%paraflow.appearance.editorZoom.description%",
             "type": "integer",
-            "enum": [
-              80,
-              100,
-              120
-            ],
-            "enumItemLabels": [
-              "80%",
-              "100%",
-              "120%"
-            ],
+            "minimum": 80,
+            "maximum": 120,
             "scope": "resource",
             "order": 9
           },

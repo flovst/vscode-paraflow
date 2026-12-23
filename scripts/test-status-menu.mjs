@@ -23,10 +23,10 @@ assert.equal(popup.getAttribute('role'), 'menu');
 assert.equal(popup.getAttribute('aria-label'), 'Word Count');
 let buttons = [...popup.querySelectorAll('button')];
 assert.equal(buttons.length, 2);
-assert.equal(document.activeElement, buttons[0]);
+assert.ok(document.activeElement === buttons[0]);
 assert.equal(buttons[0].getAttribute('aria-checked'), 'true');
 buttons[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-assert.equal(document.activeElement, buttons[1]);
+assert.ok(document.activeElement === buttons[1]);
 buttons[1].click();
 assert.deepEqual(take(), [{ type: 'statusMenuAction', id: 'statistics-1', item: 'characters' }]);
 assert.equal(restored.length, 1);
@@ -48,14 +48,15 @@ popup.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles
 assert.deepEqual(take(), [{ type: 'statusMenuAction', id: 'statistics-3' }]);
 assert.equal(restored.length, 3);
 
-adapter.show({ ...menu, id: 'statistics-4' });
-document.body.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-assert.deepEqual(take(), [{ type: 'statusMenuAction', id: 'statistics-4' }]);
-assert.equal(restored.length, 3, 'outside dismissal does not steal editor focus');
-
-adapter.show({ ...menu, id: 'statistics-5' });
-adapter.close();
-assert.deepEqual(take(), [{ type: 'statusMenuAction', id: 'statistics-5' }]);
-assert.equal(restored.length, 3, 'programmatic close does not steal editor focus');
+for (const [id, dismiss] of [
+  ['outside', () => document.body.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true }))],
+  ['blur', () => window.dispatchEvent(new window.Event('blur'))],
+  ['close', () => adapter.close()],
+]) {
+  adapter.show({ ...menu, id });
+  dismiss();
+  assert.deepEqual(take(), [{ type: 'statusMenuAction', id }]);
+  assert.equal(restored.length, 3, id+' does not steal focus');
+}
 adapter.destroy();
 console.log('Status menu passed: render, keyboard navigation, selection, Escape, outside dismissal and cleanup.');

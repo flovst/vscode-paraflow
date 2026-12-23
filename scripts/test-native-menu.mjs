@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { Window } from 'happy-dom';
 const pkg = JSON.parse(await fs.readFile('package.json', 'utf8'));
-const { submenus, commands, menus } = pkg.contributes;
+const { submenus, commands, menus, keybindings } = pkg.contributes;
+for (const [action, key] of [['bold','b'],['italic','i'],...[1,2,3,4,5,6].map(n=>['heading-'+n,n])]) {
+  const binding = keybindings.find(item => item.command === 'paraflow.context.'+action);
+  assert.equal(binding.key, 'ctrl+'+key);
+  assert.match(binding.when,/paraflow\.formatFocus/);
+}
+for (const binding of keybindings) assert.match(binding.when,/!terminalFocus && !inQuickOpen/);
 const titles = await Promise.all(['package.nls.json', 'package.nls.zh-cn.json'].map(async file => JSON.parse(await fs.readFile(file, 'utf8'))));
 const contextItems = menus['webview/context'];
 assert.deepEqual(contextItems.filter(item => item.submenu).map(item => item.submenu),

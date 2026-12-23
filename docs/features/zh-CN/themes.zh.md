@@ -29,7 +29,7 @@ ParaFlow 提供跟随 VS Code 宿主配色以及 5 套离线内置的经典 Typo
 | --- | --- |
 | `paraflow.theme` | 选择正文主题：`vscode`、`github`、`newsprint`、`night`、`pixyll`、`whitey` |
 | `paraflow.appearance.colorScheme` | 跟随 VS Code（`auto`）、浅色（`light`）或深色（`dark`） |
-| `paraflow.appearance.editorZoom` | 将三种视图的正文缩放到 80%、100%（默认）或 120%，保持 VS Code 工作台大小不变 |
+| `paraflow.appearance.editorZoom` | 在主题管理页拖动滑条，或在原生设置中输入 80 到 120 的整数。默认 100%，作用于三种视图的正文，工作台大小保持不变 |
 | `paraflow.appearance.fontFamily` | 自定义正文字体族名称；留空时使用当前主题字体 |
 | `paraflow.appearance.fontSize` | 正文字号（`10`–`48` 像素）；留空跟随主题 |
 | `paraflow.appearance.fontWeight` | 正文字重（`100`–`900`）；留空跟随主题 |

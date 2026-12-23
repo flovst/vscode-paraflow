@@ -29,7 +29,7 @@ On top of any selected theme, you can customize individual typography properties
 | --- | --- |
 | `paraflow.theme` | Content theme: `vscode`, `github`, `newsprint`, `night`, `pixyll`, or `whitey` |
 | `paraflow.appearance.colorScheme` | Follow VS Code (`auto`), or choose `light` or `dark` |
-| `paraflow.appearance.editorZoom` | Scale the document in all three views to 80%, 100% (default) or 120% while keeping the workbench at its current size |
+| `paraflow.appearance.editorZoom` | Use the slider in ParaFlow Themes or enter an integer from 80 to 120 in Settings. All three views use this percentage. The default is 100% and the workbench keeps its size. |
 | `paraflow.appearance.fontFamily` | Custom body font-family list; leave empty for the theme font |
 | `paraflow.appearance.fontSize` | Body font size in pixels (`10`–`48`); leave empty for the theme default |
 | `paraflow.appearance.fontWeight` | Body font weight (`100`–`900`); leave empty for the theme default |

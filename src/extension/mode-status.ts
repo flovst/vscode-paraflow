@@ -3,7 +3,10 @@ import { modes, toggleMode, type ParaFlowMode, type ViewPosition } from '../shar
 import { StatisticsCache, StatisticsRefresh } from '../shared/statistics';
 import { statisticUnits, type StatusMenu, type StatusMenuAction } from '../shared/status-menu';
 import { documentSource } from './document-source';
-interface PanelState { document: vscode.TextDocument; mode: ParaFlowMode; contentFocus: boolean; mounted: boolean; view?: ViewPosition; selectedText?: string }
+interface PanelState { document: vscode.TextDocument; mode: ParaFlowMode; contentFocus: boolean; formatFocus: boolean; mounted: boolean; view?: ViewPosition; selectedText?: string }
+const modeCommand = { LivePreview: 'paraflow.live', ReadingView: 'paraflow.reading', SourceMode: 'paraflow.source' };
+const metrics = ['minutes', 'lines', 'words', 'characters'] as const;
+const setMetricCommand = 'paraflow.setStatistic';
 const zh = () => vscode.env.language.toLowerCase().startsWith('zh');
 const label = (cn: string, en: string) => zh() ? cn : en;
 
@@ -42,11 +45,14 @@ export class ModeStatus {
           this.counts.defer(active.panel);
       }),
       vscode.workspace.onDidCloseTextDocument(d => this.cache.delete(d.uri.toString())));
-    for (const mode of modes) this.command('paraflow.' + ({ LivePreview: 'live', ReadingView: 'reading', SourceMode: 'source' }[mode]), () => this.switch(mode));
+    for (const mode of modes) this.command(modeCommand[mode], () => this.switch(mode));
     this.command('paraflow.toggleSource', () => { const a = this.active(); return a && this.switch(toggleMode(a.mode, 'source')); });
     this.command('paraflow.toggleReading', () => { const a = this.active(); return a && this.switch(toggleMode(a.mode, 'reading')); });
     this.command('paraflow.chooseMode', () => this.openMenu('mode'));
     this.command('paraflow.chooseStatistic', () => this.openMenu('statistics'));
+    context.subscriptions.push(vscode.commands.registerCommand(setMetricCommand, (metric: string) => {
+      if (this.active() && [...metrics, 'auto'].includes(metric)) return this.setMetric(metric);
+    }));
   }
 
   private async openMenu(kind: StatusMenu['kind']) {
@@ -76,7 +82,7 @@ export class ModeStatus {
     const { stats, selected } = this.statisticsFor(state);
     const units = statisticUnits(stats, zh());
     return [
-      ...(['minutes', 'lines', 'words', 'characters'] as const).map(id => ({
+      ...metrics.map(id => ({
         id, label: units[id], detail: amount(stats[id], selected?.[id]), checked: metric === id,
       })),
       { id: 'auto', label: label('自动', 'Auto'), detail: stats.han ? label('字符', 'Characters') : label('词', 'Words'), checked: metric === 'auto' },
@@ -87,14 +93,14 @@ export class ModeStatus {
     if (!menu || message.id !== menu.id) return;
     this.pendingMenus.delete(panel);
     if (!message.item || this.active()?.panel !== panel || !menu.items.some(item => item.id === message.item)) return;
-    if (menu.kind === 'mode') {
-      await vscode.commands.executeCommand('paraflow.' + ({ LivePreview: 'live', ReadingView: 'reading', SourceMode: 'source' }[message.item as ParaFlowMode]));
-    } else {
-      const config = vscode.workspace.getConfiguration('paraflow');
-      const target = config.inspect('statistics.metric')?.workspaceValue !== undefined
-        ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-      await config.update('statistics.metric', message.item, target);
-    }
+    if (menu.kind === 'mode') await vscode.commands.executeCommand(modeCommand[message.item as ParaFlowMode]);
+    else await this.setMetric(message.item);
+  }
+  private async setMetric(metric: string) {
+    const config = vscode.workspace.getConfiguration('paraflow');
+    const target = config.inspect('statistics.metric')?.workspaceValue !== undefined
+      ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+    await config.update('statistics.metric', metric, target);
   }
   private enqueue(run: () => unknown) {
     this.operation = this.operation.then(run).catch(error => {
@@ -129,7 +135,7 @@ export class ModeStatus {
     });
   }
   register(panel: vscode.WebviewPanel, document: vscode.TextDocument) {
-    const state: PanelState = { document, mode: 'LivePreview', contentFocus: false, mounted: false };
+    const state: PanelState = { document, mode: 'LivePreview', contentFocus: false, formatFocus: false, mounted: false };
     this.panels.set(panel, state); this.refresh();
     return state;
   }
@@ -163,12 +169,14 @@ export class ModeStatus {
     this.updates.fire();
     const active = this.active(); const state = active?.panel && this.panels.get(active.panel);
     if (!active || !this.pendingMenus.has(active.panel)) this.pendingMenus.clear();
-    const context = `${!!active}|${active?.mode === 'SourceMode'}|${!!state && state.contentFocus}`;
+    const formatFocus = !!state?.formatFocus && state.mode !== 'ReadingView';
+    const context = `${!!active}|${active?.mode === 'SourceMode'}|${!!state?.contentFocus}|${formatFocus}`;
     if (context !== this.lastContext) {
       this.lastContext = context;
       void vscode.commands.executeCommand('setContext', 'paraflow.active', !!active);
       void vscode.commands.executeCommand('setContext', 'paraflow.sourceActive', active?.mode === 'SourceMode');
       void vscode.commands.executeCommand('setContext', 'paraflow.contentFocus', !!state && state.contentFocus);
+      void vscode.commands.executeCommand('setContext', 'paraflow.formatFocus', formatFocus);
     }
     this.changed();
     if (!active) { this.counts.cancel(); this.modeBar.hide(); this.countBar.hide(); return; }
@@ -176,7 +184,13 @@ export class ModeStatus {
     const icon = { LivePreview: 'edit', ReadingView: 'book', SourceMode: 'code' }[active.mode];
     const display = config.get<string>('mode.display', 'iconAndText');
     this.modeBar.text = display === 'icon' ? `$(${icon})` : display === 'text' ? active.mode : `$(${icon}) ${active.mode}`;
-    this.modeBar.tooltip = `${active.mode}\nCtrl+/ → ${toggleMode(active.mode, 'source')}\nCtrl+E → ${toggleMode(active.mode, 'reading')}`;
+    // Native hovers stay beside the status item even when a sidebar separates
+    // the status bar from the custom editor's Webview.
+    const hover = new vscode.MarkdownString();
+    hover.isTrusted = { enabledCommands: Object.values(modeCommand) };
+    hover.appendMarkdown(modes.map(mode => mode === active.mode
+      ? `**✓ ${mode}**` : `[${mode}](command:${modeCommand[mode]})`).join(' · '));
+    this.modeBar.tooltip = hover;
     this.modeBar.accessibilityInformation = { label: `ParaFlow ${active.mode}. ${label('选择模式', 'Choose mode')}` };
     if (config.get<boolean>('mode.enabled', true)) this.modeBar.show(); else this.modeBar.hide();
     this.refreshCounts(active, config);
@@ -198,16 +212,23 @@ export class ModeStatus {
     this.countBar.text = amount(stats[key], selected?.[key]) + ' ' + units[key];
     this.countBar.accessibilityInformation = { label: this.countBar.text };
     const tooltip = new vscode.MarkdownString();
-    tooltip.appendText(`${active.document.uri.fsPath}\n`);
-    for (const name of Object.keys(units) as (keyof typeof units)[])
-      tooltip.appendText('\n' + amount(stats[name], selected?.[name]) + ' ' + units[name]);
+    tooltip.isTrusted = { enabledCommands: [setMetricCommand] };
+    const selectedMetric = config.get<string>('statistics.metric', 'auto');
+    for (const name of [...metrics, 'auto'] as const) {
+      const title = name === 'auto' ? label('自动', 'Auto') : amount(stats[name], selected?.[name]) + ' ' + units[name];
+      const args = encodeURIComponent(JSON.stringify([name]));
+      tooltip.appendMarkdown((selectedMetric === name ? `**✓ ${title}**` : `[${title}](command:${setMetricCommand}?${args})`) + '  \n');
+    }
+    tooltip.appendText('\n' + active.document.uri.fsPath);
     tooltip.appendText(label('\n\n基于完整 Markdown 源码。字符按 Unicode 码点计，排除空白；包含标点、Markdown 标记、代码、公式与注释。词数使用 ICU 中英文分词，数字计词，标点不计。中英混排含汉字时自动显示字符数。阅读时间按每分钟 400 汉字 + 200 非汉语词估算。阅读视图选区按选中的可见文字统计。', '\n\nFull Markdown source: non-whitespace Unicode code points including punctuation, markup, code, math and comments. Words use ICU Chinese/English segmentation; numbers count, punctuation does not. Auto uses characters when Han text is present. Reading time: 400 Han characters plus 200 other words per minute. Reading selections count selected visible text.'));
     this.countBar.tooltip = tooltip; this.countBar.show();
   }
   inspect() {
     const active = this.active();
     const config = active && vscode.workspace.getConfiguration('paraflow');
-    return { mode: active?.mode, uri: active?.document.uri.toString(), statistics: this.countBar.text, modeText: this.modeBar.text,
+    return { mode: active?.mode, uri: active?.document.uri.toString(),
+      modeHover: this.modeBar.tooltip, statisticsHover: this.countBar.tooltip,
+      formatFocus: active && this.panels.get(active.panel)?.formatFocus, statistics: this.countBar.text, modeText: this.modeBar.text,
       statisticsEnabled: !!config?.get('statistics.enabled', true), modeEnabled: !!config?.get('mode.enabled', true) };
   }
 }

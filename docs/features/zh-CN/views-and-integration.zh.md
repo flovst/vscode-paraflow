@@ -24,7 +24,11 @@ https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
 
 > 快捷键严格限定在 ParaFlow 正文焦点内生效：在查找框、命令面板、集成终端或普通 VS Code 源码标签中，`Ctrl + E` 与 `Ctrl + /` 均保持 VS Code 原生行为。
 
+使用 VS Code 的 **键盘快捷方式** 搜索 `@ext:flovst.paraflow`，可改绑或移除默认快捷键。编辑正文时，`Ctrl+B` 和 `Ctrl+I` 切换粗体和斜体，`Ctrl+1` 至 `Ctrl+6` 设置标题级别。若已有 `Ctrl+E Ctrl+E` 等组合键，VS Code 会等待第二键。可以给 `paraflow.toggleReading` 另选一个没有冲突的快捷键。
+
 **状态栏菜单**
+
+悬停在视图或统计项上，可直接选择提示中的模式或统计单位。提示紧邻状态项，适合右侧栏展开时使用。
 
 点击 VS Code 状态栏的**文档统计**或**当前视图模式**，菜单会在当前编辑器内打开。可以直接点击选项，也可以用方向键移动，按 `Enter` 确认或 `Escape` 关闭。分栏时，菜单会在当前活动的分栏内打开。
 

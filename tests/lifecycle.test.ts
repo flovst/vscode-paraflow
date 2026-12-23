@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareCommand, RecoveryGuard } from '../src/shared/lifecycle';
+import { needsSettledSave, prepareCommand, RecoveryGuard } from '../src/shared/lifecycle';
 
 test('host command waits for asynchronous input commit before synchronization', async () => {
   const order: string[] = [];
@@ -17,6 +17,16 @@ test('conflicts and failed input handoff prevent host commands', async () => {
   await prepareCommand(() => {}, async () => false, () => { invoked = true; });
   await assert.rejects(prepareCommand(async () => { throw Error('handoff'); }, async () => true, () => { invoked = true; }));
   assert.equal(invoked, false);
+});
+test('an earlier save can clear dirty while the next focus edit is still unsaved', () => {
+  const doc = { version: 8, isClosed: false, isDirty: false };
+  assert.ok(needsSettledSave(doc, 8, 8));
+  assert.ok(!needsSettledSave(doc, 8, 7));
+  assert.ok(!needsSettledSave(doc, 8, undefined));
+  doc.isDirty = true;
+  assert.ok(needsSettledSave(doc, 8, undefined));
+  assert.ok(!needsSettledSave(doc, 7, 7));
+  assert.ok(!needsSettledSave({ ...doc, isClosed: true }, 8, 8));
 });
 test('reload needs a successful receipt for the exact latest draft', () => {
   const guard = new RecoveryGuard();

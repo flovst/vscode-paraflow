@@ -24,7 +24,11 @@ When focus is inside the ParaFlow document canvas, two shortcuts switch across a
 
 > Shortcuts are scoped strictly to ParaFlow content focus: pressing `Ctrl + E` or `Ctrl + /` inside the Find widget, Quick Open, the integrated terminal, or a regular VS Code text editor preserves VS Code's native bindings.
 
+Search for `@ext:flovst.paraflow` in **Keyboard Shortcuts** to reassign or remove defaults. In editable body text, `Ctrl+B` and `Ctrl+I` toggle bold and italic, and `Ctrl+1` through `Ctrl+6` set the heading level. If a chord such as `Ctrl+E Ctrl+E` uses the same first key, VS Code waits for the second key. Assign `paraflow.toggleReading` an unused shortcut to keep both actions available.
+
 **Status bar menus**
+
+Hover over either status item to choose a view or a statistic directly from its tooltip. The choices stay next to the item when a sidebar is open.
 
 Click **document statistics** or the **active view mode** on the VS Code status bar. A menu opens in the active editor, even in a split view. Click an item or use the arrow keys and press `Enter`. Press `Escape` to close the menu.
 

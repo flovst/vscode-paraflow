@@ -1,12 +1,12 @@
 import { readSettings } from './settings';
 import { ThemeManager } from './theme-manager';
-import type { AppearanceKey } from './theme-manager';
 import { MathPreambles } from './math-preamble';
 import { openMarkdown } from './external';
 import { ModeStatus } from './mode-status';
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { InputRecoveryFiles } from './input-recovery';
+import { needsSettledSave } from '../shared/lifecycle';
 import { validCheckpoint } from '../shared/input-recovery';
 import { renderWebview } from '../shared/webview-html';
 import { hostCommands, isHostCommand, validateEdit, type ClientMessage, type Snapshot } from '../shared/sync';
@@ -102,13 +102,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
   }
   constructor(private context: vscode.ExtensionContext) {
     this.modes = new ModeStatus(context, () => this.refreshStatus());
-    this.themes = new ThemeManager(() => {
-      const active = this.modes.active();
-      return active && { document: active.document, panel: active.panel };
-    }, (key, value) => {
-      const active = this.modes.active();
-      if (active && this.modes.panels.has(active.panel)) this.sendSettings(active.panel, active.document, { key, value });
-    });
+    this.themes = new ThemeManager(() => this.modes.active()?.document);
     context.subscriptions.push(
       vscode.commands.registerCommand('paraflow.chooseTheme', () => this.themes.open()),
       vscode.commands.registerCommand('paraflow.chooseColorScheme', () => this.themes.open()),
@@ -116,7 +110,9 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         for (const [panel, { document }] of this.modes.panels) this.sendSettings(panel, document);
         this.themes.refresh();
       }),
-      vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('paraflow.theme') || event.affectsConfiguration('paraflow.appearance.colorScheme')) this.themes.refresh(); }),
+      vscode.workspace.onDidChangeConfiguration(event => {
+        if (event.affectsConfiguration('paraflow.theme') || event.affectsConfiguration('paraflow.appearance')) this.themes.refresh();
+      }),
     );
     this.preambles = new MathPreambles(vscode, folder => {
       for (const [panel, { document }] of this.modes.panels) {
@@ -176,12 +172,8 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       }));
     }
   }
-  private sendSettings(panel: vscode.WebviewPanel, document: vscode.TextDocument, preview?: { key: AppearanceKey; value: string }) {
+  private sendSettings(panel: vscode.WebviewPanel, document: vscode.TextDocument) {
     const message = readSettings(this.context.extension, document);
-    if (preview) {
-      message.settings[preview.key] = preview.value;
-      if (preview.key === 'theme') message.theme = preview.value;
-    }
     message.settings['math.preamble'] = message.settings['math.documentMacros'] === false ? '' : this.preambles.source(document.uri);
     void panel.webview.postMessage(message);
   }
@@ -193,8 +185,9 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
     this.statusBar.tooltip = position.tooltip;
     this.statusBar.show();
   }
-  private async completeFocusSave(document: vscode.TextDocument, version: number) {
-    if (document.isClosed || !document.isDirty || version !== document.version) return;
+  private async completeFocusSave(document: vscode.TextDocument, version: number, editAfterBlur?: number) {
+    await this.queues.get(document.uri.toString());
+    if (!needsSettledSave(document, version, editAfterBlur)) return;
     const files = vscode.workspace.getConfiguration('files', document);
     const mode = files.get<string>('autoSave');
     const focused = vscode.window.state.focused;
@@ -226,15 +219,20 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       this.modes.refresh();
       if (!panel.active) void webview.postMessage({ type: 'flush' });
     });
-    const directory = vscode.Uri.joinPath(document.uri, '..');
+    // A heading belongs to the opened note. Keeping it on the directory
+    // would put the trailing slash inside the fragment and drop one folder.
+    const directory = vscode.Uri.joinPath(document.uri, '..').with({ query: '', fragment: '' });
     webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist'), directory, ...vscode.workspace.workspaceFolders?.map(folder => folder.uri) ?? []] };
     const resourceBase = webview.asWebviewUri(directory).toString().replace(/\/?$/, '/');
     const snapshot = (extra: Partial<Snapshot> = {}): Snapshot => ({ text: documentSource(document).text, version: document.version, eol: document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n', ...extra });
     const publish = (extra: Partial<Snapshot> = {}) => webview.postMessage({ type: 'snapshot', ...snapshot(extra) });
+    let editAfterBlur: number | undefined;
     const listener = vscode.workspace.onDidChangeTextDocument(event => {
       if (event.document.uri.toString() !== key || !event.contentChanges.length) return;
       const origin = this.origins.get(key);
-      void publish(origin?.panel === panel && documentSource(document).text === origin.expected ? { ack: origin.id } : {});
+      const own = origin?.panel === panel && documentSource(document).text === origin.expected;
+      editAfterBlur = own && (!panel.active || !vscode.window.state.focused) ? document.version : undefined;
+      void publish(own ? { ack: origin.id } : {});
     });
     let navigation = 0;
     const messages = webview.onDidReceiveMessage((message: unknown) => {
@@ -255,7 +253,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       }
       if (m.type === 'ready') { this.sendSettings(panel, document); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
       if (m.type === 'statusMenuAction') { void this.modes.acceptMenu(panel, m).catch(error => vscode.window.showErrorMessage(String(error))); return; }
-      if (m.type === 'contentFocus') { this.modes.update(panel, { contentFocus: m.focused === true }); return; }
+      if (m.type === 'contentFocus') { this.modes.update(panel, { contentFocus: m.focused === true, formatFocus: m.focused === true && m.format === true }); return; }
       if (m.type === 'modeRejected') {
         this.modes.rejectSwitch(panel, m.requestId, m.error);
         return;
@@ -294,7 +292,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
           const late = this.lateSaves.get(panel);
           if (late?.requestId === m.requestId) {
             this.lateSaves.delete(panel);
-            if (!m.error && m.version === document.version && late.document === document && !document.isClosed && document.isDirty) {
+            if (!m.error && late.document === document && needsSettledSave(document, m.version, editAfterBlur)) {
               // This is completion of an explicit save, including Save All, even
               // when autoSave is off. Never infer completion from a timeout.
               void document.save().then(saved => {
@@ -304,7 +302,11 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
           }
           return;
         }
-        if (Number.isSafeInteger(m.version)) void this.completeFocusSave(document, m.version).catch(error => void vscode.window.showErrorMessage(`ParaFlow: ${String(error)}`));
+        if (Number.isSafeInteger(m.version)) {
+          void this.completeFocusSave(document, m.version, editAfterBlur)
+            .catch(error => void vscode.window.showErrorMessage(`ParaFlow: ${String(error)}`));
+          if (editAfterBlur === m.version) editAfterBlur = undefined;
+        }
         return;
       }
       if (m.type === 'selection') {
