@@ -15,6 +15,13 @@ const source = [
   'Body $\\myvec{x}$ and $\\Q$',
   '| vector | reference | workspace |\n| --- | --- | --- |\n| $\\myvec{x}$ | $\\eqref{power}$ | $\\workspace$ |',
   '$$\nx^2\\label{power}\n$$',
+  ...[
+    '\\begin{equation}x=1\\end{equation}',
+    '\\begin{align}x&=1\\\\y&=2\\end{align}',
+    '\\begin{aligned}x&=1\\\\y&=2\\end{aligned}',
+    '\\begin{gather}x=1\\\\y=2\\end{gather}',
+    '\\begin{pmatrix}x&y\\end{pmatrix}',
+  ].map(tex => '$$\n'+tex+'\n$$'),
   'After $\\ref{power}$',
 ].join('\n\n');
 const config = {
@@ -54,7 +61,7 @@ function checkBoth(variant, workspace) {
     checkVector(root, variant);
     assert.equal(tableMath(root)[1].querySelector('mtext').textContent, '(1)');
     assert.equal(tableMath(root)[2].querySelector('mi').textContent, workspace);
-    assert.ok(root.querySelector('.eqn-num'), 'plain display receives its number');
+    assert.equal(root.querySelectorAll('.eqn-num').length,8,'all includes plain, aligned and pmatrix');
     assert.equal([...root.querySelectorAll('mtext')].at(-1).textContent, '1');
   }
 }
@@ -71,6 +78,11 @@ try {
   core.configureAppearance('night', updated);
   reading.setActive(true);
   checkBoth('double-struck', 'B');
+  core.configureAppearance('night', { ...updated, 'math.numbering': 'ams' });
+  for (const root of roots) {
+    assert.equal(root.querySelectorAll('.eqn-num').length,5,'AMS numbers equation, align and gather only');
+    assert.equal(tableMath(root)[1].querySelector('mtext').textContent, '(???)');
+  }
   core.configureAppearance('night', { ...updated, 'math.numbering': 'none' });
   for (const root of roots) {
     assert.equal(root.querySelector('.eqn-num'), null);

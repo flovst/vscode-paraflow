@@ -203,9 +203,19 @@ export async function testMath(api: any, root: vscode.Uri, waitFor: WaitFor) {
       await vscode.commands.executeCommand('paraflow.reloadMathPreamble');
     } else console.log('MATH workspace reload skipped in restricted mode');
     const light = await check(false, 'github', 'A');
-    const tooltip = async (position: number) =>
-      JSON.parse(await api.testDocument(key, { position, math: { tooltip: true } }));
-    const tip = await tooltip(source.indexOf('$\\myvec{x}$') + 2);
+    // Move once. A delayed measurement must finish without another focus or selection event.
+    const tooltip = async (position: number, open: boolean) => {
+      const readTip = async (move?: number) =>
+        JSON.parse(await api.testDocument(key, { position: move, math: { tooltip: true } }));
+      let tip = await readTip(position);
+      const ready = () => open ? tip?.visible : tip === null;
+      if (!ready()) await waitFor(async () => {
+        tip = await readTip();
+        return ready();
+      }, open ? 'show inline math tooltip' : 'close inline math tooltip');
+      return tip;
+    };
+    const tip = await tooltip(source.indexOf('$\\myvec{x}$') + 2, true);
     console.log('MATH TOOLTIP', JSON.stringify(tip));
     assert.ok(tip?.visible, 'focusing inline math opens a visible tooltip');
     assert.equal(tip.source, '\\myvec{x}');
@@ -215,7 +225,7 @@ export async function testMath(api: any, root: vscode.Uri, waitFor: WaitFor) {
     const [left, top, right, bottom] = tip.viewport;
     assert.ok(tip.bounds[0] >= left - 1 && tip.bounds[1] >= top - 1 &&
       tip.bounds[2] <= right + 1 && tip.bounds[3] <= bottom + 1, 'tooltip fits inside the visible editor');
-    assert.equal(await tooltip(0), null, 'moving the caret to prose closes the math tooltip');
+    assert.equal(await tooltip(0, false), null, 'moving the caret to prose closes the math tooltip');
     await vscode.commands.executeCommand('paraflow.reading');
     await check(true, 'github', 'A');
     if (trusted) {

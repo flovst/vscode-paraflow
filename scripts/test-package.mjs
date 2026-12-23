@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -18,5 +19,22 @@ const installed = spawnSync(code, [cli, '--user-data-dir', path.join(installRoot
 if (installed.error) throw installed.error;
 if (installed.status !== 0) throw new Error('VSIX installation failed.');
 process.env.PARAFLOW_EXTENSION_PATH = path.join(extensions, `flovst.paraflow-${manifest.version}`);
+// Check the installed payload, since packaging rewrites Marketplace links.
+const read = (file, encoding) => fs.readFile(path.join(process.env.PARAFLOW_EXTENSION_PATH, file), encoding);
+assert.deepEqual(await read(manifest.icon), await fs.readFile(manifest.icon));
+for (const [file, lang] of [['README.md','en'],['README.zh.md','zh']]) {
+  const overview = await read(file, 'utf8');
+  assert.ok(overview.split('<video')[0].includes('paraflow-'+lang+'.png'),file+' starts with a product screenshot');
+  const videos = (await fs.readFile(file,'utf8')).match(/<video\b/g)?.length;
+  assert.ok(videos && overview.match(/<video\b/g)?.length === videos, file+' keeps its video demos');
+  if (lang === 'en') assert.doesNotMatch(overview,/^https:\/\/github\.com\/user-attachments\/assets\//m);
+}
+for (const theme of ['github','newsprint','night','pixyll','whitey'])
+  await read('dist/themes/'+theme+'/theme.json');
+const fonts = await read('dist/themes/fonts.css', 'utf8');
+assert.match(fonts, /\.woff/);
+for (const [, font] of fonts.matchAll(/url\(["']?([^"')]+\.woff2?)/g))
+  assert.ok((await read('dist/themes/' + font)).length, font);
+await read('dist/themes/NOTICE.txt');
 process.env.PARAFLOW_EXTENSIONS_DIR = extensions;
 await import('./test-host.mjs');

@@ -3,11 +3,7 @@ import type { TestResult } from '../shared/sync';
 import { testReadingLink } from './test-links';
 import { testTyping } from './test-typing';
 
-async function measureMathTooltip(editor: HTMLElement, binding: EditorBinding) {
-  await binding.focus();
-  await document.fonts.ready;
-  // CodeMirror measures the source, dispatches the tooltip, then positions it in a new measure cycle.
-  for (let i = 0; i < 3; i++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+function measureMathTooltip(editor: HTMLElement) {
   const cm = editor.querySelector('.paraflow-mode-surface:not([hidden]) .cm-editor')!;
   const tip = cm.querySelector<HTMLElement>('.paraflow-math-tooltip');
   if (!tip) return null;
@@ -104,6 +100,8 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
             open: true,
             title: current.getAttribute('aria-label'),
             kind: current.dataset.kind,
+            right: editor.getBoundingClientRect().right-current.getBoundingClientRect().right,
+            bottom: editor.getBoundingClientRect().bottom-current.getBoundingClientRect().bottom,
             items: buttons().map(button => ({
               id: button.dataset.item,
               label: button.querySelector('span:nth-child(2)')?.textContent,
@@ -111,7 +109,7 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
               checked: button.getAttribute('aria-checked') === 'true',
               active: button === document.activeElement,
             })),
-          } : { open: false, items: [] };
+          } : { open: false, items: [], width: innerWidth, focused: document.hasFocus() };
         } else {
           const current = popup();
           if (!current) throw Error('Status menu is not open');
@@ -194,6 +192,7 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
           theme: document.body.dataset.contentTheme,
           image: image && [image.naturalWidth, image.naturalHeight],
           labels: svg && new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement.textContent?.slice(-480),
+          shadow: svg && /filter\s*(?::|=)\s*["']?\s*(?:drop-shadow\(|url\([^)]*shadow)/i.test(svg),
           diagram: svg?.match(/paraflow-diagram-\d+/)?.[0],
           inline: scope.querySelectorAll('svg[id^=paraflow-diagram-]').length,
           companion: !!scope.querySelector('.paraflow-mermaid-companion'),
@@ -203,7 +202,11 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
         };
       }
       else if (m.ui.typing) result = await testTyping(editor, binding, settled, m.ui.typing);
-      else if (m.ui.math?.tooltip) result = await measureMathTooltip(editor, binding);
+      else if (m.ui.math?.tooltip) {
+        if (m.ui.position !== undefined) await binding.focus();
+        await document.fonts.ready;
+        result = measureMathTooltip(editor);
+      }
       else if (m.ui.math) result = await measureMath(editor, binding, m.ui.math.focus);
       else if (m.ui.selectionPaint) {
         await binding.focus();
@@ -229,10 +232,14 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
           .map(name => rootStyle.getPropertyValue('--paraflow-' + name).trim());
         result = {scheme: document.documentElement.dataset.paraflowColorScheme, palette,
           theme:document.body.dataset.contentTheme, font:getComputedStyle(cm).fontSize, wrap:document.body.dataset.wrapCells,
+          zoom: Number(rootStyle.getPropertyValue('--paraflow-editor-zoom')),
           active:!!content.querySelector('.cm-activeLine'), numbers:!!cm.querySelector('.cm-lineNumbers'),
           marker: document.body.dataset.marker, selection:binding.viewState().selection, length:source().length,
           memory:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};
       } else if (m.ui.documentLayout) {
+        const scroller = editor.querySelector<HTMLElement>('.cm-scroller');
+        if (scroller && typeof m.ui.scrollFraction === 'number')
+          scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) * m.ui.scrollFraction;
         if (m.ui.tail) {
           const input = editor.querySelector('.paraflow-document-tail-input');
           for (const type of ['pointerdown','pointerup'])
@@ -262,6 +269,23 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
             pointer('pointermove', cells[m.ui.drag === 'span' ? 2 : 1], 12);
             if (m.ui.drag === 'return') pointer('pointermove', cells[0], 39);
             pointer('pointerup', m.ui.drag === 'return' ? cells[0] : cells[m.ui.drag === 'span' ? 2 : 1], 12);
+          }
+        }
+        if (m.ui.convertTable) {
+          const toolbar = editor.querySelectorAll<HTMLElement>('.paraflow-mode-surface:not([hidden]) .paraflow-table-toolbar')[m.ui.tableIndex];
+          const press = (selector: string) => {
+            const button = toolbar.querySelector<HTMLButtonElement>(selector)!;
+            button.focus();
+            button.click();
+          };
+          const index = ['top','middle','bottom'].indexOf(m.ui.convertTable);
+          if (index >= 0) {
+            const group = toolbar.querySelectorAll('.paraflow-table-toolbar-align')[1];
+            group.querySelectorAll('button')[index].click();
+          } else {
+            press('.paraflow-table-toolbar-source');
+            press('[data-table-panel=source] > button');
+            if (m.ui.convertTable === 'force') press('.paraflow-table-conversion-review button:last-child');
           }
         }
         if (m.ui.tableEdge !== undefined) {
@@ -300,6 +324,19 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
           gridCells: editor.querySelectorAll('.paraflow-html-table [data-grid-selected]').length,
           paint: [...editor.querySelectorAll('.paraflow-list-selection-layer .cm-selectionBackground')].map(el=>el.getBoundingClientRect().top),
           selectionText:document.getSelection()?.toString(),
+          scroll: typeof m.ui.scrollFraction === 'number' && {
+            top: scroller?.scrollTop, strong: editor.querySelectorAll('.paraflow-live-strong').length,
+            tabs: [...editor.querySelectorAll('.paraflow-fixed-tab')].map(el=>el.getBoundingClientRect().width),
+          },
+          selectedLine: m.ui.selectionEnd !== undefined && (() => {
+            const active = editor.querySelector('.cm-activeLine');
+            if (!active) return;
+            const rect = active.getBoundingClientRect();
+            return { fill:getComputedStyle(active).backgroundColor, covered:[...editor.querySelectorAll('.cm-selectionBackground')].some(el=>{
+              const box=el.getBoundingClientRect();
+              return box.right > rect.left && box.top < rect.bottom && box.bottom > (rect.top+rect.bottom)/2;
+            }) };
+          })(),
           cursors:[...editor.querySelectorAll('.cm-cursor')].filter(el=>el.closest('.cm-focused')&&getComputedStyle(el).visibility!=='hidden').map(el=>({height:el.getBoundingClientRect().height,top:el.getBoundingClientRect().top})),
           nativeCaret:(()=>{const s=document.getSelection();if(!s?.isCollapsed||!s.rangeCount)return null;const r=s.getRangeAt(0).getBoundingClientRect();return {height:r.height,top:r.top};})(),
           tail: editor.querySelectorAll('.paraflow-document-tail-input').length,

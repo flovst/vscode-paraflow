@@ -88,7 +88,7 @@ export async function run() {
   await files.update('autoSave', 'off', vscode.ConfigurationTarget.Workspace);
   await api.testEdit(uri.toString(), '\nLP连续输入中文😀');
   assert.ok(document.getText().includes('LP连续输入中文😀'), 'CM transaction reaches TextDocument');
-  assert.equal(document.isDirty, true, 'autoSave off leaves LP changes dirty');
+  await waitFor(() => document.isDirty, 'autoSave off leaves LP changes dirty');
   await vscode.commands.executeCommand('paraflow.save');
   await waitFor(() => !document.isDirty, 'LP native-menu save completes');
   assert.ok(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8').includes('LP连续输入中文😀'));
@@ -101,21 +101,32 @@ export async function run() {
   await api.testEdit(uri.toString(), '\nLP自动保存');
   await waitFor(async () => Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8').includes('LP自动保存'), 'VS Code afterDelay saves LP changes');
   await files.update('autoSave', 'onFocusChange', vscode.ConfigurationTarget.Workspace);
-  await api.testEdit(uri.toString(), '\nLP切标签保存');
   const other = vscode.Uri.joinPath(root, 'focus-target.txt');
   await vscode.workspace.fs.writeFile(other, Buffer.from('focus target'));
-  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(other));
-  await waitFor(async () => Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8').includes('LP切标签保存'), 'VS Code onFocusChange saves LP changes');
-  await api.testEdit(uri.toString(), '\nLP失焦后收尾', 0, true);
-  assert.equal(document.getText().includes('LP失焦后收尾'), false, 'Deferred input has not reached TextDocument before focus changes');
-  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(other));
-  await waitFor(async () => Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8').includes('LP失焦后收尾'), 'Focus save includes input committed after focus changed');
+  const focusOther = async () => vscode.window.showTextDocument(await vscode.workspace.openTextDocument(other));
+  const onDisk = async (text: string) => Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8').includes(text);
+  // Change tabs again as soon as the previous write is visible on disk.
+  // Its save event can arrive after the next input has been acknowledged.
+  for (const round of [1, 2]) {
+    const normal = 'LP切标签保存' + round, deferred = 'LP失焦后收尾' + round;
+    await api.testEdit(uri.toString(), '\n' + normal);
+    await focusOther();
+    await waitFor(() => onDisk(normal), 'VS Code onFocusChange saves LP changes');
+    await api.testEdit(uri.toString(), '\n' + deferred, 0, true);
+    await waitFor(() => api.modeStatus().uri === uri.toString(), 'focus save starts in the active custom editor');
+    assert.ok(!document.getText().includes(deferred), 'deferred input waits for focus change');
+    await focusOther();
+    await waitFor(() => document.getText().includes(deferred), 'focus change flushes deferred input to TextDocument');
+    await waitFor(() => onDisk(deferred), 'focus save writes the new version to disk');
+  }
   await files.update('autoSave', 'off', vscode.ConfigurationTarget.Workspace);
   await api.testEdit(uri.toString(), '\nLP禁用保存后收尾', 0, true);
-  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(other));
+  await waitFor(()=>api.modeStatus().uri===uri.toString(), 'focus with autoSave off starts in the active custom editor');
+  await focusOther();
   await waitFor(() => document.getText().includes('LP禁用保存后收尾'), 'Deferred input still synchronizes with autoSave off');
-  assert.equal(document.isDirty, true, 'Deferred focus completion respects autoSave off');
-  assert.equal(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8').includes('LP禁用保存后收尾'), false);
+  // The host can deliver the new text before it delivers the dirty-state change.
+  await waitFor(() => document.isDirty, 'Deferred focus completion respects autoSave off');
+  assert.equal(await onDisk('LP禁用保存后收尾'), false);
   await document.save();
   await api.testEdit(uri.toString());
   await api.testEdit(uri.toString(), '\n原生保存全部正文');

@@ -33,6 +33,23 @@ export async function testTableCaret(api: any, root: vscode.Uri, waitFor: (f: ()
       check(await action(),'Source to LP '+position);
     }
   }
+  // The conversion and the next keystroke are separate native undo stops.
+  for (const convertTable of ['top','middle','bottom','convert','force']) {
+    const fromHtml = convertTable === 'force';
+    const position = (fromHtml ? source.lastIndexOf('value') : source.indexOf('value')) + 1;
+    const converted = await action({position, convertTable, tableIndex:Number(fromHtml)});
+    const changed = doc.getText();
+    if (fromHtml) assert.ok(changed.includes('| HTML&#32;input | value |'),changed);
+    else if (convertTable === 'convert') assert.ok(changed.includes('<td>input</td><td>value</td>'),changed);
+    else assert.ok(changed.includes('vertical-align: '+convertTable),changed);
+    assert.match(converted.focus,/table-cell-(input|content)/,convertTable);
+    await action({input:'测'});
+    assert.ok(doc.getText().includes('v测alue'),convertTable+' keeps the cell offset');
+    await vscode.commands.executeCommand('paraflow.undo');
+    await waitFor(()=>doc.getText()===changed,'single undo removes text only');
+    await vscode.commands.executeCommand('paraflow.undo');
+    await waitFor(()=>doc.getText()===source,'one undo restores the entire original table');
+  }
   for(const tableEdge of [0,1]) {
     const result=await action({position:0,tableEdge});
     check(result,'left margin '+tableEdge);

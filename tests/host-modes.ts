@@ -8,12 +8,20 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  await waitFor(()=>api.modeStatus().mode==='LivePreview' && api.modeStatus().uri===uri.toString(),'LP active for modes');
  await waitFor(()=>api.editorStatus().some((s: any)=>s.uri===uri.toString() && s.mounted),'mode fixture mounted');
  const initialTab=vscode.window.tabGroups.activeTabGroup.activeTab; const initialPanel=api.editorStatus().find((s:any)=>s.uri===uri.toString());
+ await api.testDocument(uri.toString(),{position:source.indexOf('中文')+1});
+ await waitFor(()=>api.modeStatus().formatFocus===false,'table editing leaves heading bindings inactive');
+ await api.testDocument(uri.toString(),{position:3});
+ await waitFor(()=>api.modeStatus().formatFocus===true,'body enables formatting keys');
  const initialStats=api.modeStatus().statistics; const initialVersion=doc.version;
  for (const [command, mode] of [['toggleReading','ReadingView'],['toggleReading','LivePreview'],['toggleSource','SourceMode'],['toggleReading','ReadingView'],['toggleSource','SourceMode'],['toggleSource','LivePreview']]) {
    const start=performance.now();
    await vscode.commands.executeCommand('paraflow.'+command);
    await waitFor(()=>api.modeStatus().mode===mode, `${command} reaches ${mode}`);
    console.log('MODE TIMING '+command+' -> '+mode+': '+Math.round(performance.now()-start)+'ms');
+   await waitFor(()=>api.modeStatus().formatFocus===(mode!=='ReadingView'),'format key scope in '+mode);
+   const hover = api.modeStatus().modeHover;
+   assert.deepEqual(hover.isTrusted.enabledCommands.sort(),['paraflow.live','paraflow.reading','paraflow.source']);
+   assert.equal(hover.value.match(/\]\(command:paraflow\./g)?.length,2,'native status hover offers both other modes');
    assert.equal(doc.getText(),source); assert.equal(doc.version,initialVersion); assert.equal(doc.isDirty,false);
    assert.equal(api.modeStatus().statistics,initialStats,'full statistics stable across modes');
    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab,initialTab,'mode switch keeps the custom-editor tab');
@@ -37,6 +45,7 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
    const initial = await statusMenu();
    assert.equal(initial.open, true);
    assert.equal(initial.items.length, expectedCount);
+   assert.ok(initial.right >= 0 && initial.right <= 10 && initial.bottom >= 0 && initial.bottom <= 10,JSON.stringify(initial));
    let index = initial.items.findIndex((item: any) => item.active);
    const end = initial.items.findIndex((item: any) => item.id === id);
    assert.ok(index >= 0); assert.ok(end >= 0, id);
@@ -60,6 +69,15 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  assert.equal(cancelled.open, false, 'Escape closes the status menu');
  await waitFor(async () => !(await statusMenu()).open, 'cancel leaves status unchanged');
  assert.equal(vscode.workspace.getConfiguration('paraflow').get('statistics.metric'), 'words');
+ const hover = api.modeStatus().statisticsHover;
+ assert.deepEqual(hover.isTrusted.enabledCommands,['paraflow.setStatistic']);
+ const target=hover.value.match(/\(command:paraflow\.setStatistic\?([^)]*)\)/);
+ const args=JSON.parse(decodeURIComponent(target[1]));
+ await vscode.commands.executeCommand('paraflow.setStatistic',...args);
+ const currentMetric = () => vscode.workspace.getConfiguration('paraflow').get('statistics.metric');
+ await waitFor(()=>currentMetric()===args[0],'native hover action updates the current workspace');
+ await vscode.commands.executeCommand('paraflow.setStatistic','unknown');
+ assert.equal(currentMetric(),args[0]);
  const metrics = ['characters','lines','words','characters'];
  if (process.env.PARAFLOW_MENU_STRESS) metrics.push(...Array(10).fill(['words','lines','characters']).flat());
  for (const metric of metrics) {
@@ -76,6 +94,12 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  assert.equal(layout.border,'0px'); assert.ok(Math.abs(layout.gap-8)<1,'gutter stays eight pixels before source');
  assert.equal(layout.bridge,'8px');
  assert.ok(layout.gutterBackgrounds.length>0 && layout.gutterBackgrounds.every((color:string)=>color===layout.background),'all gutters and source use one active-line color');
+ const start=source.indexOf('- [ ]');
+ const caret=JSON.parse(await api.testDocument(uri.toString(),{position:start}));
+ assert.ok(caret.cursors.some((c:any)=>c.height>0),'source line start has a visible caret');
+ const across=JSON.parse(await api.testDocument(uri.toString(),{position:2,selectionEnd:source.indexOf('task')+2}));
+ assert.ok(across.selectedLine.covered,'selection reaches the active task');
+ assert.equal(across.selectedLine.fill,'rgba(0, 0, 0, 0)','active line does not cover the source selection');
  const themeVersion=doc.version;
  const narrow = JSON.parse(await api.testSourceLayout(uri.toString(), 0, 262));
  assert.equal(narrow.width, 262);
@@ -105,21 +129,28 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  const totalWords=api.modeStatus().statistics;
  await api.testDocument(uri.toString(),{position:0,selectionEnd:1});
  await waitFor(()=>api.modeStatus().statistics==='0 / '+totalWords,'non-empty punctuation selection shows zero words');
- await vscode.commands.executeCommand('workbench.action.toggleAuxiliaryBar');
- try {
+ // The command can resolve while VS Code is still moving focus into the bar.
+ // Wait for the resized Webview before returning focus and opening the menu.
+ async function toggleBar() {
+   const before = (await statusMenu()).width;
+   await vscode.commands.executeCommand('workbench.action.toggleAuxiliaryBar');
+   await waitFor(async () => (await statusMenu()).width !== before, 'auxiliary bar resized the editor');
    await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+   await waitFor(async () => (await statusMenu()).focused && api.modeStatus().formatFocus, 'editor focused after resizing');
+ }
+ await toggleBar();
+ try {
    await vscode.commands.executeCommand('paraflow.chooseStatistic');
-    const selectedMenu = await statusMenu();
-    const selectedItem = selectedMenu.items.find((item: any) => item.active);
-    assert.equal(selectedItem.label, 'Words');
-    assert.equal(selectedItem.detail, '0 / ' + totalWords.split(' ')[0]);
-    const cancelledWithBar = JSON.parse(await api.testDocument(uri.toString(), { statusMenu: { action: 'escape' } }));
-    assert.equal(cancelledWithBar.open, false, 'Escape closes statistics with auxiliary bar toggled');
+   const selectedMenu = await statusMenu();
+   const selectedItem = selectedMenu.items.find((item: any) => item.active);
+   assert.equal(selectedItem.label, 'Words');
+   assert.equal(selectedItem.detail, '0 / ' + totalWords.split(' ')[0]);
+   const cancelledWithBar = JSON.parse(await api.testDocument(uri.toString(), { statusMenu: { action: 'escape' } }));
+   assert.equal(cancelledWithBar.open, false, 'Escape closes statistics with auxiliary bar toggled');
    const selected = JSON.parse(await api.testDocument(uri.toString(), { settings: true })).selection;
    assert.deepEqual(selected, { anchor: 0, head: 1 });
  } finally {
-   await vscode.commands.executeCommand('workbench.action.toggleAuxiliaryBar');
-   await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+   await toggleBar();
  }
  await api.testDocument(uri.toString(),{position:0});
  await waitFor(()=>api.modeStatus().statistics===totalWords,'clearing selection restores total');

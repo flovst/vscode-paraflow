@@ -106,10 +106,37 @@ export async function testDocumentTail(api: any, root: vscode.Uri, waitFor: (f: 
   await replace(source.replace('HTML input','A much longer HTML input with more text'));
   assert.ok((await action()).tables[1].cells[0]>widthBefore+10,'column widths update when content changes');
   await replace(source);
+  // Exercise real layout and scrolling in the same host, without another large fixture.
+  const sample='## 标题\n\n> 正文\n>\n> - 第一项\n> - 第二项';
+  const long=sample+'\n\n'+('**粗体** 和 [链接](file.md) 以及 *强调*、[[笔记]]\n\n'.repeat(64));
+  await replace(long);
+  await action({position:0});
+  const v=doc.version;
+  assert.ok((await action({scrollFraction:1})).scroll.top>0,'actually moved to the end');
+  assert.ok((await action({scrollFraction:0})).scroll.strong>0,'inline styles still render after scroll');
+  assert.equal(doc.version,v);
+  await replace(sample);
+  await action({position:sample.indexOf('\n')});
+  for(const label of ['正文','第一项','第二项']) {
+    const step=await action({key:'ArrowDown'});
+    assert.ok(step.selection.head<=sample.indexOf(label)+label.length && step.selection.head>=sample.indexOf(label),'skip gaps, keep '+label);
+  }
+  await action({position:sample.length,key:'Tab'});
+  await action({key:'Tab'});
+  const tabs=(await action({scrollFraction:0})).scroll.tabs;
+  assert.equal(doc.getText(),sample+'\t\t');
+  assert.ok(tabs.length===2 && tabs[0]>0 && Math.abs(tabs[0]-tabs[1])<1);
   for(const body of ['EndNeedle','# Heading','- item','```js\ncode\n```','$$\nx^2\n$$','<table><tr><td>A</td></tr></table>']) {
     for(const count of [0,1,2,3,4]) {
       const original=body+'\n'.repeat(count);await replace(original);
       if(count<2) {
+        if (body === 'EndNeedle') {
+          const version = doc.version;
+          const down = await action({position: 0, key:'ArrowDown'});
+          assert.ok(down.focus.includes('document-tail-input'), 'direct Down enters virtual tail');
+          assert.equal(doc.version, version, 'navigation does not send an edit');
+          assert.equal(doc.getText(), original);
+        }
         const entered=await action({tail:true});assert.ok(entered.focus.includes('document-tail-input'));assert.equal(doc.getText(),original);
         await action({key:'ArrowDown'});assert.equal(doc.getText(),original,'navigation leaves EOF bytes intact');
         const inserted=await action({input:'尾行'});await waitFor(()=>doc.getText()===body+'\n\n尾行\n\n','tail materialized');
@@ -182,6 +209,14 @@ export async function testDocumentTail(api: any, root: vscode.Uri, waitFor: (f: 
   for (const count of [0,1,2,3,4]) {
     const original='EndNeedle\n\n[Terminal link](file.md)'+'\n'.repeat(count);
     await replace(original);
+    if (count < 2) {
+      await action({tail:true});
+      for (let i=1; i<=3; i++) {
+        const step=await action({key:'ArrowLeft',shift:true});
+        assert.deepEqual(step.selection,{anchor:original.length,head:original.length-i});
+      }
+      assert.match((await action({key:'ArrowRight'})).focus,/document-tail-input/);
+    }
     const range = count < 2 ? await action({position:3,tail:true,shiftClick:true}) : await action({position:3,selectionEnd:original.length});
     assert.deepEqual(range.selection,{anchor:3,head:original.length},'forward EOF range');
     assert.equal(doc.getText(),original);

@@ -34,6 +34,7 @@ export async function testMermaid(api: any, root: vscode.Uri, waitFor: (f: () =>
       }, 'rendered label ' + label);
     } catch (error) { console.log('MERMAID LAST', last, mounted()); throw error; }
     const info = await diagram();
+    assert.equal(info.shadow, false, 'generated SVG including embedded CSS has no shadow: '+label);
     assert.equal(info.inline, 0);
     assert.equal(info.frames, 1);
     return info;

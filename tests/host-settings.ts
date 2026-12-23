@@ -146,13 +146,15 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
   await set('tables.wordWrap',false);
   await set('lists.markerStyle','square');
   await wait(async()=>{const s=await read();return s.font==='21px' && s.marker==='square' && s.wrap==='false';},'resource settings reach webview');
+  await set('appearance.editorZoom',107);
+  await wait(async()=>(await read()).zoom === 1.07,'non-preset editor zoom reaches the active editor');
   assert.deepEqual((await read()).selection,{anchor:1,head:4});
   await vscode.commands.executeCommand('paraflow.source');
   await set('source.lineNumbers',false);
   await set('source.activeLine',false);
-  await wait(async()=>{const s=await read();return !s.numbers && !s.active;},'source display live update');
-  for(const name of ['source.lineNumbers','source.activeLine','tables.wordWrap','lists.markerStyle','appearance.fontSize']) await set(name);
-  await wait(async()=>{const s=await read();return s.numbers && s.active && s.font===original.font && s.wrap==='true';},'reset settings');
+  await wait(async()=>{const s=await read();return !s.numbers && !s.active && s.zoom===1.07;},'source display live update');
+  for(const name of ['source.lineNumbers','source.activeLine','tables.wordWrap','lists.markerStyle','appearance.fontSize','appearance.editorZoom']) await set(name);
+  await wait(async()=>{const s=await read();return s.numbers && s.active && s.font===original.font && s.zoom===original.zoom && s.wrap==='true';},'reset settings');
   assert.equal(doc.getText(),source); assert.equal(doc.isDirty,false);
   await api.testEdit(key,'delayed',0,180);
   assert.deepEqual(await api.testExternal(false),[key]);
