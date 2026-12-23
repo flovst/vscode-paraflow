@@ -10,6 +10,7 @@ export const editorDisplay: EditorDisplayPreference = {
 const keys = {
   'editing.disableSelectedTextDrag':'disableSelectedTextDrag', 'editing.htmlBreakMarkers':'htmlBreakMarkersEnabled',
   'editing.calloutStyle':'calloutStyle', 'editing.detailsHoverBackground':'detailsHoverBackground',
+  'editing.bodyTabMode':'bodyTabMode', 'editing.bodyTabSize':'bodyTabSize',
   'codeBlocks.wordWrap':'codeWordWrap', 'codeBlocks.lineNumbers':'codeLineNumbers',
   'codeBlocks.languageLabel':'codeLanguagePosition', 'images.center':'imageCenter',
   'images.revealSource':'imageSourceReveal', 'comments.display':'commentDisplay',

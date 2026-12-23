@@ -32,33 +32,30 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  const config = vscode.workspace.getConfiguration('paraflow');
  await config.update('statistics.metric','words',vscode.ConfigurationTarget.Workspace);
  await waitFor(()=>api.modeStatus().uri===uri.toString() && api.modeStatus().statistics.includes(' Words'),'statistics bar reflects workspace metric before opening');
+ async function statusMenu() { return JSON.parse(await api.testDocument(uri.toString(), { statusMenu: { action: 'inspect' } })); }
  async function pick(id: string, expectedCount: number) {
-   const picker: vscode.QuickPick<vscode.QuickPickItem & { id: string }> = api.testStatusMenu();
-   let accepted: string | undefined;
-   picker.onDidAccept(() => { accepted = (picker.selectedItems[0] ?? picker.activeItems[0])?.id; });
-   assert.equal(picker.items.length, expectedCount);
-   assert.equal(picker.activeItems.length, 1);
-   const target = picker.items.find(item => item.id === id);
-   assert.ok(target, id);
-   const end = picker.items.indexOf(target);
-   let index = picker.items.indexOf(picker.activeItems[0]);
-   assert.ok(index >= 0);
+   const initial = await statusMenu();
+   assert.equal(initial.open, true);
+   assert.equal(initial.items.length, expectedCount);
+   let index = initial.items.findIndex((item: any) => item.active);
+   const end = initial.items.findIndex((item: any) => item.id === id);
+   assert.ok(index >= 0); assert.ok(end >= 0, id);
    while (index !== end) {
      const step = index < end ? 1 : -1;
      index += step;
-     await vscode.commands.executeCommand('workbench.action.quickOpenSelect' + (step > 0 ? 'Next' : 'Previous'));
-     await waitFor(() => picker.activeItems[0] === picker.items[index], 'move to ' + picker.items[index].id);
+     await api.testDocument(uri.toString(), { statusMenu: { action: step > 0 ? 'down' : 'up' } });
+     await waitFor(async () => (await statusMenu()).items[index].active, 'move to ' + id);
    }
-   assert.equal(api.testStatusMenu(), picker, 'picker remains open during navigation');
-   await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
-   await waitFor(() => !api.testStatusMenu(), 'native picker closed');
-   assert.equal(accepted, id, 'workbench accepted the active status item');
-   console.log('STATUS PICK', accepted);
+   assert.equal((await statusMenu()).open, true, 'status menu remains open during navigation');
+   const after = JSON.parse(await api.testDocument(uri.toString(), { statusMenu: { action: 'click', item: id } }));
+   assert.equal(after.open, false, 'status menu closes after selection');
+   console.log('STATUS PICK', id);
  }
  await vscode.commands.executeCommand('paraflow.chooseStatistic');
- assert.equal(api.testStatusMenu().activeItems[0].id, 'words');
- await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
- await waitFor(() => !api.testStatusMenu(), 'cancel leaves status unchanged');
+ assert.equal((await statusMenu()).items.find((item: any) => item.active).id, 'words');
+ const cancelled = JSON.parse(await api.testDocument(uri.toString(), { statusMenu: { action: 'escape' } }));
+ assert.equal(cancelled.open, false, 'Escape closes the status menu');
+ await waitFor(async () => !(await statusMenu()).open, 'cancel leaves status unchanged');
  assert.equal(vscode.workspace.getConfiguration('paraflow').get('statistics.metric'), 'words');
  const metrics = ['characters','lines','words','characters'];
  if (process.env.PARAFLOW_MENU_STRESS) metrics.push(...Array(10).fill(['words','lines','characters']).flat());
@@ -109,9 +106,12 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  try {
    await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
    await vscode.commands.executeCommand('paraflow.chooseStatistic');
-   assert.equal(api.testStatusMenu().activeItems[0].description, '0 / ' + totalWords.split(' ')[0]);
-   await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
-   await waitFor(() => !api.testStatusMenu(), 'close statistics with auxiliary bar toggled');
+    const selectedMenu = await statusMenu();
+    const selectedItem = selectedMenu.items.find((item: any) => item.active);
+    assert.equal(selectedItem.label, 'Words');
+    assert.equal(selectedItem.detail, '0 / ' + totalWords.split(' ')[0]);
+    const cancelledWithBar = JSON.parse(await api.testDocument(uri.toString(), { statusMenu: { action: 'escape' } }));
+    assert.equal(cancelledWithBar.open, false, 'Escape closes statistics with auxiliary bar toggled');
    const selected = JSON.parse(await api.testDocument(uri.toString(), { settings: true })).selection;
    assert.deepEqual(selected, { anchor: 0, head: 1 });
  } finally {

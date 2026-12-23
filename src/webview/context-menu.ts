@@ -1,6 +1,7 @@
 import type { ContextCommand } from '../shared/context';
 import type { ParaFlowMode } from '../shared/modes';
 import type { EditorBinding } from './core-types';
+import type { EditorShortcutCommand } from '../../core/editor/shortcuts';
 
 function insertLink(binding: EditorBinding, kind: 'insert-link' | 'insert-image' | 'insert-wiki-link') {
   if (!binding.canEditInlineMarkdown?.()) return;
@@ -86,6 +87,18 @@ export function editorContextMenu(
       },
     };
   };
+  async function runShortcut(action: ContextCommand['action'], argument?: string) {
+    const binding = getBinding();
+    if (!binding || getMode() === 'ReadingView' || !editable()) return;
+    const context = binding.contextState?.(undefined, root);
+    if (!context?.editable || context.composing || !context.prepareEdit()) return;
+    await binding.focus();
+    if (action === 'insert-link' || action === 'insert-wiki-link' || action === 'insert-image')
+      insertLink(binding, action);
+    else if (action === 'insert-table') binding.insertTable?.();
+    else if (action === 'change-callout') context.calloutType?.change(argument ?? 'note');
+    else binding.runCommand?.(action as EditorShortcutCommand);
+  }
   root.addEventListener('contextmenu', capture);
   root.addEventListener('pointerdown', cancel, true);
   root.addEventListener('keydown', key, true);
@@ -104,6 +117,9 @@ export function editorContextMenu(
       const entry = pending;
       pending = undefined;
       void entry.apply(message).catch(report);
+    },
+    runShortcut(action: ContextCommand['action'], argument?: string) {
+      void runShortcut(action, argument).catch(report);
     },
     dispose() {
       observer.disconnect();

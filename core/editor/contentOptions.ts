@@ -15,7 +15,7 @@ export interface EditorContentOptions {
 }
 
 export const DEFAULT_EDITOR_CONTENT_OPTIONS: Readonly<EditorContentOptions> = {
-  commentDisplay: "editing",
+  commentDisplay: "always",
   imageCenter: true,
   imageSourceReveal: true,
   htmlBreakMarkersEnabled: true,

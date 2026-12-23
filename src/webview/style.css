@@ -54,7 +54,7 @@ button:hover { background: var(--vscode-toolbar-hoverBackground, #8882); }
 button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0969da); outline-offset: 2px; }
 #editor { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .paraflow-mode-surface { height: 100%; min-height: 0; }
-#editor .cm-editor { height: 100%; background: var(--paraflow-background); color: var(--paraflow-foreground); font-size: var(--paraflow-font-size, 16px); }
+#editor .cm-editor { height: 100%; background: var(--paraflow-background); color: var(--paraflow-foreground); font-size: calc(var(--paraflow-font-size, 16px) * var(--paraflow-editor-zoom, 1)); }
 #editor .cm-scroller { overflow: auto; font-family: var(--paraflow-font-family); line-height: var(--paraflow-document-line-height, 1.75); }
 #editor .cm-content { max-width: calc(var(--paraflow-document-width, 792px) + 88px); margin: 0 auto; box-sizing: border-box; padding: 36px 44px 160px; min-width: 0; flex: 1; }
 #editor .cm-cursor { border-left-color: var(--paraflow-foreground); }
@@ -108,7 +108,7 @@ button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0969da); ou
 [hidden] { display: none !important; }
 @media (max-width: 620px) { button { padding: 5px; } #editor .cm-content { padding: 24px 18px 100px; } }
 #editor { position: relative; }
-.paraflow-reading { box-sizing: border-box; height: 100%; overflow: auto; outline: none; padding: 36px 44px 160px; font-family: var(--paraflow-font-family); font-size: var(--paraflow-font-size, 16px); line-height: var(--paraflow-document-line-height, 1.75); user-select: text; }
+.paraflow-reading { box-sizing: border-box; height: 100%; overflow: auto; outline: none; padding: 36px 44px 160px; font-family: var(--paraflow-font-family); font-size: calc(var(--paraflow-font-size, 16px) * var(--paraflow-editor-zoom, 1)); line-height: var(--paraflow-document-line-height, 1.75); user-select: text; }
 .paraflow-reading article { max-width: var(--paraflow-document-width, 792px); margin: 0 auto; }
 .paraflow-reading .paraflow-document-search { position: absolute; inset-block-start: 4px; inset-inline: 0; z-index: 10; }
 .paraflow-reading table { border-collapse: collapse; width: 100%; }
@@ -206,6 +206,22 @@ body.vscode-high-contrast-light .paraflow-reading ::selection { background: var(
 :root[data-paraflow-theme="whitey"] #editor tr { border-top: 1px solid #ddd; }
 :root[data-paraflow-theme="night"] #editor { --paraflow-table-header: transparent; }
 #editor .paraflow-html-table tr:nth-child(even) { background: var(--paraflow-table-alternate, transparent); }
+.paraflow-status-menu {
+  position: absolute; right: 8px; bottom: 8px; z-index: 1000;
+  min-width: 180px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto;
+  padding: 4px 0; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, #8883));
+  border-radius: 6px; box-shadow: 0 4px 16px var(--vscode-widget-shadow, #0002);
+  background: var(--vscode-menu-background, var(--vscode-editor-background));
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  font: 13px/1.5 var(--vscode-font-family, sans-serif);
+}
+.paraflow-status-menu-title { padding: 6px 14px; color: var(--vscode-descriptionForeground); border-bottom: 1px solid var(--vscode-menu-separatorBackground, #8882); margin-bottom: 3px; }
+.paraflow-status-menu button { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; text-align: left; width: 100%; padding: 3px 12px; border: 0; border-radius: 0; font: inherit; }
+.paraflow-status-menu button:is(:hover, :focus-visible) { background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground)); color: var(--vscode-menu-selectionForeground, inherit); outline: 1px solid var(--vscode-menu-selectionBorder, transparent); outline-offset: -1px; }
+.paraflow-status-menu-detail { font-variant-numeric: tabular-nums; }
+.paraflow-status-menu[data-kind=statistics] button { grid-template-columns: 12px 1fr 72px; }
+.paraflow-status-menu[data-kind=statistics] .paraflow-status-menu-detail { grid-column: 2; grid-row: 1; text-align: right; }
+.paraflow-status-menu[data-kind=statistics] button > span:nth-child(2) { grid-column: 3; grid-row: 1; }
 #editor .cm-content, #editor .paraflow-reading article { font-weight: var(--paraflow-font-weight, inherit); }
 body[data-indent=true] #editor :is(.cm-line.paraflow-body-paragraph-start, .paraflow-reading article > p:not(:has(img))) { text-indent: 2em; }
 body[data-spacing=true] #editor .paraflow-reading article > p { margin-block: 0 var(--paraflow-body-gap-override); }

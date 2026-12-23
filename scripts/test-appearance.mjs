@@ -69,6 +69,11 @@ for(const source of ['![alt](image.png)\n\nAfter','Before\n\n![alt](image.png)',
  assert.equal(w.document.body.dataset.indent,'true');
  assert.equal(w.document.body.dataset.disableTextDrag,'false');
  assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-accent'),'#ea4400');
+ core.configureAppearance('github',{ 'appearance.editorZoom':120, 'editing.bodyTabMode':'tab-stops', 'editing.bodyTabSize':4, 'source.tabSize':1 });
+ assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-editor-zoom'),'1.2');
+ assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-heading-scale'),'1.2');
+ assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-body-tab-display'),'inline');
+ assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-body-tab-size'),'4');
  binding.setMode('source');
  assert.equal(view.state.tabSize,1);
  core.configureAppearance('vscode',{});

@@ -6,7 +6,7 @@ ParaFlow 提供跟随 VS Code 宿主配色以及 5 套离线内置的经典 Typo
 
 ## 使用
 
-在命令面板或编辑器右上角的 **…** 菜单运行 **ParaFlow: 选择正文主题**。用方向键预览，按 `Enter` 应用，按 `Escape` 恢复原主题。
+用 ParaFlow 打开笔记，在命令面板或编辑器右上角的 **…** 菜单运行 **ParaFlow: 选择正文主题**。在 **ParaFlow 主题** 页点击主题卡片即可应用，切回笔记查看效果。
 
 - **VS Code**（`vscode`，默认）：自动跟随当前 VS Code 浅色、深色或高对比度工作台配色
 - **GitHub**（`github`）：清爽的文档排版，适合技术笔记与日常写作
@@ -15,9 +15,9 @@ ParaFlow 提供跟随 VS Code 宿主配色以及 5 套离线内置的经典 Typo
 - **Pixyll**（`pixyll`）：宽留白与醒目标题比例的现代博客排版
 - **Whitey**（`whitey`）：居中大标题与紧凑正文的极简风格
 
-运行 **ParaFlow: 选择正文配色**，可以让 GitHub、Newsprint、Pixyll 和 Whitey 跟随 VS Code 明暗变化，也可以指定浅色或深色。Night 始终使用深色。切换工作台的明暗时，选择“跟随 VS Code”的主题会立即更新。文本选区的底色跟随正文配色。
+在同一页的**配色模式**中，可以让 GitHub、Newsprint、Pixyll 和 Whitey 跟随 VS Code 明暗变化，也可以指定浅色或深色。Night 始终使用深色。文本选区的底色跟随正文配色。点击**主题色**可调整强调色，点击**恢复主题默认**可撤销自定义颜色。
 
-所有内置主题的样式表与配套字体（以及 KaTeX 公式字体）均随插件本地打包，完全离线可用。菜单栏、查找面板、QuickPick 与状态栏等外围控件继续保持 VS Code 原生外观。
+五套内置主题、配套字体和 KaTeX 公式字体都随插件提供，可以离线使用。
 
 ## 排版细节覆盖
 
@@ -29,6 +29,7 @@ ParaFlow 提供跟随 VS Code 宿主配色以及 5 套离线内置的经典 Typo
 | --- | --- |
 | `paraflow.theme` | 选择正文主题：`vscode`、`github`、`newsprint`、`night`、`pixyll`、`whitey` |
 | `paraflow.appearance.colorScheme` | 跟随 VS Code（`auto`）、浅色（`light`）或深色（`dark`） |
+| `paraflow.appearance.editorZoom` | 将三种视图的正文缩放到 80%、100%（默认）或 120%，保持 VS Code 工作台大小不变 |
 | `paraflow.appearance.fontFamily` | 自定义正文字体族名称；留空时使用当前主题字体 |
 | `paraflow.appearance.fontSize` | 正文字号（`10`–`48` 像素）；留空跟随主题 |
 | `paraflow.appearance.fontWeight` | 正文字重（`100`–`900`）；留空跟随主题 |

@@ -66,7 +66,7 @@ https://github.com/user-attachments/assets/5be62dbc-8ebd-48a1-83e5-295b76406eaf
 
 独立成段的本地相对路径图片默认在正文中居中渲染，并与下方正文保持自然的排版留白。点击图片（或将光标移入图片行）即可临时显示 `![alt](path)` 源码以修改说明文字或路径，点击其它段落后立即恢复图片显示。
 
-HTML 注释（`<!-- ... -->`）等隐藏注释在 ReadingView 中始终隐藏；在 LivePreview 中默认仅在光标进入注释区域编辑时显示源码，离开后隐藏以减少正文干扰。
+实时预览默认显示 HTML 注释（`<!-- ... -->`）。将 `paraflow.comments.display` 设为 `editing` 后，仅在编辑或选中注释时显示。阅读视图始终隐藏注释。
 
 ## 设置
 
@@ -77,7 +77,7 @@ HTML 注释（`<!-- ... -->`）等隐藏注释在 ReadingView 中始终隐藏；
 | `paraflow.editing.linkClickAction` | LivePreview 中普通单击链接的行为：`edit`（默认，编辑源码）或 `open`（直接打开目标） |
 | `paraflow.images.center` | 独立图片居中显示（默认开启） |
 | `paraflow.images.revealSource` | 编辑图片位置时显露 Markdown 源码（默认开启） |
-| `paraflow.comments.display` | LivePreview 中注释的显示策略：`editing`（默认，仅编辑时显示）或 `always`（始终显示） |
+| `paraflow.comments.display` | 实时预览中可选 `always`（默认，始终显示）或 `editing`（编辑或选中时显示） |
 
 ## 示例
 

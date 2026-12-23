@@ -189,9 +189,11 @@ export function htmlTableEdgeDestination(
   const point = axis === "row" ? y : x;
   const track = trackAt(tracks, point, axis === "row" ? table.top : table.left);
   if (!track) return null;
-  const before = point < track.start + (track.end - track.start) / 2;
-  const gap = before ? track.first : track.last + 1;
-  const coordinate = before ? track.start : track.end;
+  // Resolve the whole track as the drop zone. This matches the Obsidian
+  // track-drag behavior and avoids requiring pixel-perfect alignment with a
+  // midpoint or a separate insertion slot.
+  const gap = track.last < first ? track.first : track.first > last ? track.last + 1 : first;
+  const coordinate = track.last < first ? track.start : track.first > last ? track.end : point;
   const clipStart = axis === "row" ? clip.top : clip.left;
   const clipEnd = axis === "row" ? clip.bottom : clip.right;
   if (coordinate < clipStart || coordinate > clipEnd) return null;

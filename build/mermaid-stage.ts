@@ -8,6 +8,13 @@ policy.content = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'
 document.head.append(policy);
 
 let next = 0;
+export function removeMermaidShadows(root: SVGSVGElement): void {
+  root.querySelectorAll('[filter]').forEach(element => element.removeAttribute('filter'));
+  root.querySelectorAll<SVGElement>('*').forEach(element => {
+    if (element.style.filter) element.style.removeProperty('filter');
+  });
+}
+
 export const render: MermaidPreviewRenderer = async (source, dark) => {
   try {
     mermaid.initialize({
@@ -20,6 +27,7 @@ export const render: MermaidPreviewRenderer = async (source, dark) => {
     const { svg } = await mermaid.render('paraflow-diagram-' + ++next, source);
     const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
     if (!(root instanceof SVGSVGElement)) return null;
+    removeMermaidShadows(root);
     // Images need intrinsic dimensions. Mermaid normally sets width to 100%.
     const box = root.viewBox.baseVal;
     if (box.width > 0 && box.height > 0) {

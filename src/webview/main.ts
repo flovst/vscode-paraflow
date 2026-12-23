@@ -6,6 +6,7 @@ import { retainWebviewFocus } from './focus';
 import { nativeMenu } from './native-menu';
 import { editorContextMenu } from './context-menu';
 import { retainPendingInput } from './input-recovery';
+import { statusMenu } from './status-menu';
 import { ModeViews } from './view-modes';
 import type { CoreAPI, EditorBinding, EditorSession, SessionSnapshot, SourceChange } from './core-types';
 declare const acquireVsCodeApi: () => { postMessage(message: ClientMessage): void; getState(): Persisted | undefined; setState(state: Persisted): void };
@@ -31,6 +32,7 @@ function syncPixelSize() {
 }
 syncPixelSize();
 retainWebviewFocus(editor);
+const statusPopup = statusMenu(editor, message => vscode.postMessage(message), () => { void binding?.focus().catch(report); });
 document.addEventListener('pointerdown', () => { historyFocus = undefined; }, true);
 const menus = nativeMenu(editor, () => editText, message => vscode.postMessage(message), report);
 const conflict = document.querySelector<HTMLElement>('#conflict')!;
@@ -161,7 +163,9 @@ document.addEventListener('click', event => {
 window.addEventListener('message', event => {
   const m = event.data;
   try {
-    if (m.type === 'contextCommand') contextMenu.invoke(m);
+    if (m.type === 'statusMenu') statusPopup.show(m);
+    else if (m.type === 'contextCommand') contextMenu.invoke(m);
+    else if (m.type === 'shortcutCommand' && typeof m.action === 'string') contextMenu.runShortcut(m.action);
     else if (m.type === 'attached') ParaFlowEditor.transfers.complete(m);
     else if (m.type === 'wikiResults' && m.id === searchId) { completeWiki?.(m.items); completeWiki = undefined; }
     else if (m.type === 'appearance') {
@@ -222,6 +226,7 @@ function mountMode(view?: ViewPosition) {
 async function switchMode(next: ParaFlowMode) {
   if (next === mode) { vscode.postMessage({type:'mode', mode, view:binding?.viewState()}); return; }
   if (switching) throw Error('A mode change is already in progress.');
+  statusPopup.close();
   switching = true;
   try {
     if (!await flushInput(undefined, false)) throw Error('请先处理当前草稿冲突，再切换模式。');

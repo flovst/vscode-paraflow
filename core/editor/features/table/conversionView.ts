@@ -40,15 +40,17 @@ export function focusConvertedTableWrapper(
   const destination = wrapper as Omit<HTMLElement, "onkeydown"> & {
       onkeydown: (event: KeyboardEvent) => void;
     },
-    state = view.state,
     document = destination.ownerDocument!,
     active = document.activeElement;
-  // A later focus or presentation change cancels this local focus request.
+  // Closing a toolbar removes the focused button before this microtask runs.
+  // Keep the guard for a real competing focus change, while allowing the
+  // normal button-to-body transition to restore the converted table focus.
   queueMicrotask(() => {
     if (
       !destination.isConnected ||
-      view.state !== state ||
-      document.activeElement !== active
+      (document.activeElement !== active &&
+        document.activeElement !== document.body &&
+        !active?.closest(".paraflow-table-toolbar"))
     )
       return;
     destination.tabIndex = -1;

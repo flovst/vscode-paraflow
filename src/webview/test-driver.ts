@@ -94,7 +94,43 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
       if (typeof m.ui.position === 'number') binding.restoreViewState({ selection: { anchor: m.ui.position, head: m.ui.selectionEnd ?? m.ui.position } });
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       let result: unknown;
-      if (m.ui.link) result = await testReadingLink(editor, m.ui.link);
+      if (m.ui.statusMenu) {
+        const action = m.ui.statusMenu.action;
+        const popup = () => editor.querySelector<HTMLElement>('.paraflow-status-menu');
+        const buttons = () => [...(popup()?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+        if (action === 'inspect') {
+          const current = popup();
+          result = current ? {
+            open: true,
+            title: current.getAttribute('aria-label'),
+            kind: current.dataset.kind,
+            items: buttons().map(button => ({
+              id: button.dataset.item,
+              label: button.querySelector('span:nth-child(2)')?.textContent,
+              detail: button.querySelector('.paraflow-status-menu-detail')?.textContent,
+              checked: button.getAttribute('aria-checked') === 'true',
+              active: button === document.activeElement,
+            })),
+          } : { open: false, items: [] };
+        } else {
+          const current = popup();
+          if (!current) throw Error('Status menu is not open');
+          if (action === 'click') {
+            const item = buttons().find(button => button.dataset.item === String(m.ui.statusMenu.item ?? ''));
+            if (!item) throw Error('Missing status menu item ' + m.ui.statusMenu.item);
+            item.click();
+          } else if (action === 'outside') {
+            document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+          } else {
+            const key = ({ down: 'ArrowDown', up: 'ArrowUp', home: 'Home', end: 'End', escape: 'Escape', tab: 'Tab' } as Record<string, string>)[action];
+            if (!key) throw Error('Unknown status menu action ' + action);
+            (document.activeElement ?? current).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+          }
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          result = { open: !!popup(), focus: document.activeElement?.className ?? document.activeElement?.tagName };
+        }
+      }
+      else if (m.ui.link) result = await testReadingLink(editor, m.ui.link);
       else if (m.ui.context) {
         await binding.focus();
         const surface = editor.querySelector<HTMLElement>('.paraflow-mode-surface:not([hidden])')!;

@@ -45,6 +45,10 @@ export function configureAppearance(id: string, settings: Record<string, unknown
     if (value != null && value !== '') root.style.setProperty(prop, String(value) + unit);
     else if (!properties.includes(variable)) root.style.removeProperty(prop);
   }
+  const zoom = Number(settings['appearance.editorZoom']);
+  const scale = Number.isFinite(zoom) && zoom >= 80 && zoom <= 120 ? zoom / 100 : 1;
+  root.style.setProperty('--paraflow-editor-zoom', String(scale));
+  root.style.setProperty('--paraflow-heading-scale', String(scale));
   const flags = document.body.dataset;
   flags.marker = String(settings['lists.markerStyle'] ?? 'layered');
   flags.spacing = String(settings['editing.paragraphSpacing'] != null);
@@ -53,6 +57,9 @@ export function configureAppearance(id: string, settings: Record<string, unknown
   flags.confirmMerge = String(settings['tables.confirmMerge'] !== false);
   flags.disableTextDrag = String(settings['editing.disableSelectedTextDrag'] !== false);
   flags.hideDragCaret = String(settings['editing.hideCaretWhileDragSelecting'] !== false);
+  root.style.setProperty('--paraflow-body-tab-display', settings['editing.bodyTabMode'] === 'tab-stops' ? 'inline' : 'inline-block');
+  const tabSize = Number(settings['editing.bodyTabSize']);
+  root.style.setProperty('--paraflow-body-tab-size', String(Number.isFinite(tabSize) && tabSize >= 2 && tabSize <= 32 ? tabSize : 8));
   updatePreferences(settings);
   for (const reading of document.querySelectorAll<HTMLElement>('.paraflow-reading')) {
     if (theme) reading.dataset.paraflowTheme = id;

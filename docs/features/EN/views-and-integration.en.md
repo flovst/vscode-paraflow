@@ -24,11 +24,9 @@ When focus is inside the ParaFlow document canvas, two shortcuts switch across a
 
 > Shortcuts are scoped strictly to ParaFlow content focus: pressing `Ctrl + E` or `Ctrl + /` inside the Find widget, Quick Open, the integrated terminal, or a regular VS Code text editor preserves VS Code's native bindings.
 
-**Status bar and Quick Pick**
+**Status bar menus**
 
-![Word Count in the VS Code Quick Pick](../assets/images/status-menus.png)
-
-Click **document statistics** or the **active view mode** on the VS Code status bar to open Quick Pick. Type to filter the options, use the arrow keys to move, and press `Enter` to select or `Escape` to cancel. The choice applies to the active editor, including in a split view.
+Click **document statistics** or the **active view mode** on the VS Code status bar. A menu opens in the active editor, even in a split view. Click an item or use the arrow keys and press `Enter`. Press `Escape` to close the menu.
 
 - **Statistics:** computed from the full Markdown source and cached per document version. In `auto` mode, documents containing Han characters display non-whitespace character counts, while alphabetic documents display word counts; the menu lists estimated reading minutes, source lines, words, and characters simultaneously. Non-empty selections display as `selection / total unit`.
 - **Display mode:** marks the active view and shortcuts for one-click switching.
@@ -64,6 +62,7 @@ Search Settings for `@ext:flovst.paraflow` under **SourceMode**, **Tables and Co
 | Group | Key settings | Purpose |
 | --- | --- | --- |
 | SourceMode | `paraflow.source.lineNumbers`, `lineNumberStyle`, `lineNumberPosition` | Toggle source line numbers, choose `compact` (current line and multiples of 10) or `all`, and align to `body-left` or `editor-left` |
+| Body text | `paraflow.editing.bodyTabMode`, `paraflow.editing.bodyTabSize` | Choose a fixed width (`fixed`) or align to the next tab stop (`tab-stops`). Set a width of 2–32 columns. The default is 8. |
 | SourceMode | `paraflow.source.activeLine`, `whitespace`, `newlineMarkers`, `indentGuides`, `tabSize`, `scrollLimit` | Configure continuous active-line highlight, visible whitespace, newline markers, indent guides, tab width, and end-of-file scroll limit |
 | Tables and Content | `paraflow.paste.livePreview`, `paraflow.paste.source`, `closeCodeFences` | Configure `smart` vs. `exact` paste per view and auto-closing unfinished code fences |
 | Status Bar | `paraflow.statistics.enabled`, `statistics.metric`, `mode.enabled`, `mode.display` | Toggle statistics and mode status items, pick the primary metric (`auto` / `characters` / `words` / `lines` / `minutes`), and choose icon/text display |

@@ -8,8 +8,12 @@
 - Format text and paragraphs or insert content from the VS Code context menu. Right-click a link, image, code block or Callout for related actions.
 - Keep nested list markers round or square at fractional zoom levels and retain list and quote alignment around display math.
 - Play local HTML videos and expand Markdown sections with paragraphs and fenced code in both previews.
-- Choose a statistic or display mode in VS Code Quick Pick, including when a sidebar or split editor is open.
-- Preview themes and choose automatic, light or dark colors for GitHub, Newsprint, Pixyll and Whitey.
+- Click the word count or view name in the status bar to open a menu in the active editor. Use the arrow keys and Enter to make a selection.
+- Choose a theme, set an accent color or restore the default on the new Themes page. GitHub, Newsprint, Pixyll and Whitey can follow the workbench or stay light or dark.
+- Zoom the document to 80%, 100% or 120% without resizing the workbench. Adjust the width and alignment of tabs in body text.
+- Show comments by default in LivePreview. Choose when to reveal them in Settings.
+- Keep Wiki links formatted when a selection passes across them and update long notes more efficiently while scrolling.
+- Improve selection and caret visibility in SourceMode, table edge handles and text dragging in LivePreview.
 - Match selection highlights to the content colors, even when the workbench uses the opposite color scheme.
 - Keep source line numbers aligned when a theme font finishes loading and headings wrap in narrow editor groups.
 - Recenter the extension icon and remove duplicate video URLs from the Marketplace overview.

@@ -66,7 +66,7 @@ https://github.com/user-attachments/assets/5be62dbc-8ebd-48a1-83e5-295b76406eaf
 
 Standalone relative images are centered by default with balanced paragraph spacing above and below. Click an image (or move the caret onto its line) in LivePreview to reveal its `![alt](path)` syntax for editing, then click another paragraph to return to the rendered image.
 
-HTML comments (`<!-- ... -->`) stay hidden in ReadingView, and by default appear in LivePreview only while the caret is inside the comment span.
+LivePreview shows HTML comments (`<!-- ... -->`) by default. Set `paraflow.comments.display` to `editing` to show them only while editing or selecting a comment. ReadingView hides comments.
 
 ## Settings
 
@@ -77,7 +77,7 @@ Search Settings for `@ext:flovst.paraflow` under **Editing and Selection** and *
 | `paraflow.editing.linkClickAction` | Plain click behavior on LivePreview links: `edit` (default, edit source) or `open` (navigate immediately) |
 | `paraflow.images.center` | Center standalone images (on by default) |
 | `paraflow.images.revealSource` | Reveal Markdown image syntax when editing the image line (on by default) |
-| `paraflow.comments.display` | Comment visibility in LivePreview: `editing` (default, show while editing) or `always` |
+| `paraflow.comments.display` | Use `always` (default) or `editing` to control comment visibility in LivePreview |
 
 ## Examples
 

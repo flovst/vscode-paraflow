@@ -166,6 +166,21 @@ function isActive(
   return selections.some((selection) => intersects({ from, to }, selection));
 }
 
+// A Wiki link stays rendered while a selection merely crosses over it. Obsidian
+// reveals the source when either selection endpoint is inside the link.
+function isWikiEndpointActive(
+  from: number,
+  to: number,
+  selections: readonly LivePreviewRange[],
+): boolean {
+  return selections.some((selection) => {
+    const endpoints = selection.from === selection.to
+      ? [selection.from]
+      : [selection.from, selection.to];
+    return endpoints.some((point) => point >= from && point <= to);
+  });
+}
+
 function childNodes(node: SyntaxNodeLike, name: string): SyntaxNodeLike[] {
   const children: SyntaxNodeLike[] = [];
   for (let child = node.firstChild; child !== null; child = child.nextSibling) {
@@ -499,7 +514,7 @@ function describeState(
   const registerWiki = (token: WikiLinkToken): void => {
     const { from, to } = token;
     const map = wikiDisplayMap(source, token, { decodeEntities: false });
-    if (!isActive(from, to, options.selections)) {
+    if (!isWikiEndpointActive(from, to, options.selections)) {
       pushDescriptor(descriptors, seen, {
         kind: "wiki",
         from,
@@ -1279,7 +1294,7 @@ function viewportDecorationSet(
 export function livePreviewUpdateRequiresRebuild(
   update: Pick<ViewUpdate, "docChanged" | "viewportChanged" | "selectionSet">,
 ): boolean {
-  return update.docChanged || update.viewportChanged || update.selectionSet;
+  return update.docChanged || update.selectionSet;
 }
 
 export function livePreviewExtension(
@@ -1374,6 +1389,26 @@ export function livePreviewExtension(
 
         update(update: ViewUpdate): void {
           const pointerHeld = update.state.field(inlineRevealPointerHeld);
+          const viewportOnly = update.viewportChanged && !update.docChanged && !update.selectionSet;
+          if (viewportOnly) {
+            const projection = viewportDecorationSet(
+              update.view.state,
+              update.view.visibleRanges,
+              dependencies,
+              pointerHeld ? this.frozenInlineRanges : undefined,
+            );
+            const additions: ReturnType<Decoration["range"]>[] = [];
+            projection.decorations.between(0, update.state.doc.length, (from, to, value) => {
+              additions.push(value.range(from, to));
+            });
+            this.decorations = this.decorations.update({
+              filter: (from, to) => update.view.visibleRanges.some(range => from < range.to && to > range.from),
+              add: additions,
+            });
+            this.activeInlineRanges = [...this.activeInlineRanges, ...projection.activeInlineRanges];
+            this.pointerHeld = pointerHeld;
+            return;
+          }
           if (
             !livePreviewUpdateRequiresRebuild(update) &&
             syntaxTree(update.startState) === syntaxTree(update.state) &&

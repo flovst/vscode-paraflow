@@ -1,5 +1,6 @@
 import { readSettings } from './settings';
-import { chooseAppearance, type AppearanceKey } from './theme-picker';
+import { ThemeManager } from './theme-manager';
+import type { AppearanceKey } from './theme-manager';
 import { MathPreambles } from './math-preamble';
 import { openMarkdown } from './external';
 import { ModeStatus } from './mode-status';
@@ -30,9 +31,8 @@ export function activate(context: vscode.ExtensionContext) {
       return opened;
     },
     testEdit: (uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false) => provider.testEdit(uri, insert, panelIndex, deferUntilFlush),
-    testStatusMenu: () => provider.modes.activePicker,
     testSourceLayout: (uri: string, position?: number, sourceWidth?: number) => provider.testEdit(uri, undefined, 0, false, undefined, false, { sourceLayout: true, position, sourceWidth }),
-    testDocument: (uri: string, action?: { position?: number; key?: string; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean }) => provider.testEdit(uri, undefined, 0, false, undefined, false, { documentLayout: true, ...action }),
+    testDocument: (uri: string, action?: { position?: number; key?: string; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean; statusMenu?: { action: string; item?: string } }) => provider.testEdit(uri, undefined, 0, false, undefined, false, { documentLayout: true, ...action }),
     testCompare: (uri: string) => provider.testEdit(uri, undefined, 0, false, undefined, true),
     testInput: (uri: string, phase: string, text: string) => provider.testEdit(uri, undefined, 0, false, { phase, text }),
     testInputFiles: (uri: string) => new InputRecoveryFiles(context.storageUri ?? context.globalStorageUri, vscode.Uri.parse(uri)).list(),
@@ -45,6 +45,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
   readonly modes: ModeStatus;
   readonly wiki = new WorkspaceWiki();
   private readonly preambles: MathPreambles;
+  private readonly themes: ThemeManager;
   private queues = new Map<string, Promise<void>>();
   private origins = new Map<string, { id: string; panel: vscode.WebviewPanel; expected: string }>();
   private positions = new Map<vscode.WebviewPanel, { text: string; tooltip: string }>();
@@ -87,7 +88,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       }, error => finish(String(error)));
     });
   }
-  async testEdit(uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false, composition?: { phase: string; text: string }, compare = false, ui?: { sourceLayout?: boolean; sourceWidth?: number; position?: number; documentLayout?: boolean; key?: string; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean }): Promise<string> {
+  async testEdit(uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false, composition?: { phase: string; text: string }, compare = false, ui?: { sourceLayout?: boolean; sourceWidth?: number; position?: number; documentLayout?: boolean; key?: string; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean; statusMenu?: { action: string; item?: string } }): Promise<string> {
     if (this.context.extensionMode !== vscode.ExtensionMode.Test) throw Error('Test mode required');
     const panel = [...this.status].filter(([, state]) => state.uri === uri)[panelIndex]?.[0];
     if (!panel) throw Error('No LP panel');
@@ -101,20 +102,21 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
   }
   constructor(private context: vscode.ExtensionContext) {
     this.modes = new ModeStatus(context, () => this.refreshStatus());
-    const choose = (key: AppearanceKey) => {
+    this.themes = new ThemeManager(() => {
       const active = this.modes.active();
-      if (!active) return;
-      const { panel, document } = active;
-      return chooseAppearance(document, key, () => this.modes.active()?.panel === panel, value => {
-        if (this.modes.panels.has(panel)) this.sendSettings(panel, document, value ? { key, value } : undefined);
-      });
-    };
+      return active && { document: active.document, panel: active.panel };
+    }, (key, value) => {
+      const active = this.modes.active();
+      if (active && this.modes.panels.has(active.panel)) this.sendSettings(active.panel, active.document, { key, value });
+    });
     context.subscriptions.push(
-      vscode.commands.registerCommand('paraflow.chooseTheme', () => choose('theme')),
-      vscode.commands.registerCommand('paraflow.chooseColorScheme', () => choose('appearance.colorScheme')),
+      vscode.commands.registerCommand('paraflow.chooseTheme', () => this.themes.open()),
+      vscode.commands.registerCommand('paraflow.chooseColorScheme', () => this.themes.open()),
       vscode.window.onDidChangeActiveColorTheme(() => {
         for (const [panel, { document }] of this.modes.panels) this.sendSettings(panel, document);
+        this.themes.refresh();
       }),
+      vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('paraflow.theme') || event.affectsConfiguration('paraflow.appearance.colorScheme')) this.themes.refresh(); }),
     );
     this.preambles = new MathPreambles(vscode, folder => {
       for (const [panel, { document }] of this.modes.panels) {
@@ -150,7 +152,11 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
     for (const action of contextActions) {
       context.subscriptions.push(vscode.commands.registerCommand('paraflow.context.' + action, async menu => {
         const panel = this.modes.active()?.panel;
-        if (!panel || typeof menu?.pfMenuId !== 'string') return;
+        if (!panel) return;
+        if (typeof menu?.pfMenuId !== 'string') {
+          await panel.webview.postMessage({ type: 'shortcutCommand', action });
+          return;
+        }
         const document = this.modes.panels.get(panel)!.document;
         const version = document.version;
         const argument = action === 'change-callout' ? await vscode.window.showQuickPick(
@@ -248,6 +254,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         return;
       }
       if (m.type === 'ready') { this.sendSettings(panel, document); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
+      if (m.type === 'statusMenuAction') { void this.modes.acceptMenu(panel, m).catch(error => vscode.window.showErrorMessage(String(error))); return; }
       if (m.type === 'contentFocus') { this.modes.update(panel, { contentFocus: m.focused === true }); return; }
       if (m.type === 'modeRejected') {
         this.modes.rejectSwitch(panel, m.requestId, m.error);

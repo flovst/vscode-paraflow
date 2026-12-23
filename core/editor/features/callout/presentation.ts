@@ -89,13 +89,14 @@ class TypeIconWidget extends WidgetType {
     const document = view.dom.ownerDocument!;
     const wrapper = document.createElement("span");
     wrapper.className = "paraflow-callout-controls";
+    wrapper.contentEditable = "false";
     wrapper.dataset.calloutType = this.rawType;
     wrapper.append(createCalloutIcon(document, this.rawType));
     return wrapper;
   }
 
   ignoreEvent(): boolean {
-    return false;
+    return true;
   }
 }
 
@@ -355,7 +356,7 @@ export function createCalloutPresentationExtension(
       ".paraflow-callout-controls": {
         display: "inline-flex",
         alignItems: "center",
-        verticalAlign: "-.15em",
+        verticalAlign: "middle",
         marginInlineEnd: CALLOUT_ICON_GAP,
         fontWeight: "normal",
       },
@@ -377,7 +378,7 @@ export function createCalloutPresentationExtension(
         alignItems: "center",
         gap: ".4em",
         paddingInline: ".25em",
-        verticalAlign: "-.1em",
+        verticalAlign: "middle",
         blockSize: "1em",
         cursor: "pointer",
       },
@@ -388,6 +389,7 @@ export function createCalloutPresentationExtension(
         borderInlineEnd: "1px solid currentColor",
         borderBlockEnd: "1px solid currentColor",
         transform: "rotate(-45deg)",
+        alignSelf: "center",
       },
       '.paraflow-callout-fold[aria-expanded="true"]::before': {
         transform: "rotate(45deg)",

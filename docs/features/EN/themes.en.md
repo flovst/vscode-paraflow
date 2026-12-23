@@ -6,7 +6,7 @@ ParaFlow lets you either follow VS Code's active workbench colors or switch amon
 
 ## Use
 
-Run **ParaFlow: Choose Content Theme** from the Command Palette or the editor’s **…** menu. Move through the list to preview each theme. Press `Enter` to keep it or `Escape` to restore your previous theme.
+Open a note in ParaFlow, then run **ParaFlow: Choose Content Theme** from the Command Palette or the editor’s **…** menu. On the **ParaFlow Themes** page, click a theme card to apply it. Switch back to your note to see the result.
 
 - **VS Code** (`vscode`, default): follows your active VS Code Light, Dark, or High Contrast workbench theme.
 - **GitHub** (`github`): documentation styling suited for technical notes and everyday writing.
@@ -15,9 +15,9 @@ Run **ParaFlow: Choose Content Theme** from the Command Palette or the editor’
 - **Pixyll** (`pixyll`): generous whitespace and bold heading hierarchy inspired by modern editorial layouts.
 - **Whitey** (`whitey`): centered top-level headings and compact body rhythm in a minimal layout.
 
-Use **ParaFlow: Choose Content Color Scheme** to follow VS Code or select a light or dark palette for GitHub, Newsprint, Pixyll and Whitey. Night stays dark. In automatic mode the palette updates as you switch workbench themes. Text selections follow the content palette.
+Use **Color scheme** on the same page to follow VS Code or select a light or dark palette for GitHub, Newsprint, Pixyll and Whitey. Night stays dark. Selection highlights follow the document palette. Use **Theme color** to change the accent or **Reset theme color** to restore the theme default.
 
-All bundled theme stylesheets and companion web fonts (along with KaTeX math fonts) are packaged locally for offline use. Menus, the Find bar, QuickPick, and the status bar continue to use VS Code's native workbench styling.
+The extension includes all five themes, their web fonts and the KaTeX math fonts for offline use.
 
 ## Typography overrides
 
@@ -29,6 +29,7 @@ On top of any selected theme, you can customize individual typography properties
 | --- | --- |
 | `paraflow.theme` | Content theme: `vscode`, `github`, `newsprint`, `night`, `pixyll`, or `whitey` |
 | `paraflow.appearance.colorScheme` | Follow VS Code (`auto`), or choose `light` or `dark` |
+| `paraflow.appearance.editorZoom` | Scale the document in all three views to 80%, 100% (default) or 120% while keeping the workbench at its current size |
 | `paraflow.appearance.fontFamily` | Custom body font-family list; leave empty for the theme font |
 | `paraflow.appearance.fontSize` | Body font size in pixels (`10`–`48`); leave empty for the theme default |
 | `paraflow.appearance.fontWeight` | Body font weight (`100`–`900`); leave empty for the theme default |

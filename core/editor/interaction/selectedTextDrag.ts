@@ -23,7 +23,17 @@ export const selectedTextDrag = Prec.highest(
           this.disarm,
           true,
         );
+        view.dom.addEventListener("dragstart", this.captureDrag, true);
       }
+
+      private readonly captureDrag = (raw: Event) => {
+        if (!this.armed || !this.view.state.facet(editorContentOptions).disableSelectedTextDrag) return;
+        const target = raw.target as Element | null;
+        if (target?.closest('[draggable="true"], .cm-widget, .cm-widgetBuffer, [contenteditable="false"]')) return;
+        raw.preventDefault();
+        raw.stopPropagation();
+        this.armed = false;
+      };
 
       destroy() {
         this.view.dom.ownerDocument!.removeEventListener(
@@ -36,6 +46,7 @@ export const selectedTextDrag = Prec.highest(
           this.disarm,
           true,
         );
+        this.view.dom.removeEventListener("dragstart", this.captureDrag, true);
       }
     },
     {

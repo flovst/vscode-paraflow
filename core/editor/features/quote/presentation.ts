@@ -237,7 +237,7 @@ export function createQuotePresentationExtension(): Extension {
         opacity: "var(--paraflow-quote-opacity, .25)",
         backgroundImage: "var(--paraflow-quote-rail-images)",
         backgroundPosition: "var(--paraflow-quote-rail-offsets)",
-        backgroundSize: "var(--paraflow-quote-width, 1px) 100%",
+        backgroundSize: "var(--paraflow-quote-width, 4px) 100%",
         backgroundRepeat: "no-repeat",
       },
       ".cm-line:is(.paraflow-quote-row, .paraflow-quoted-heading)": {

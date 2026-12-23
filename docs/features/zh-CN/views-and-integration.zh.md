@@ -24,11 +24,9 @@ https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
 
 > 快捷键严格限定在 ParaFlow 正文焦点内生效：在查找框、命令面板、集成终端或普通 VS Code 源码标签中，`Ctrl + E` 与 `Ctrl + /` 均保持 VS Code 原生行为。
 
-**状态栏与快速选择**
+**状态栏菜单**
 
-![VS Code 原生快速选择器中的文档统计](../assets/images/status-menus.png)
-
-点击 VS Code 状态栏的**文档统计**或**当前视图模式**，打开原生快速选择框。输入文字筛选，按方向键移动，按 `Enter` 确认或 `Escape` 取消。分栏时操作针对当前活动的编辑器。
+点击 VS Code 状态栏的**文档统计**或**当前视图模式**，菜单会在当前编辑器内打开。可以直接点击选项，也可以用方向键移动，按 `Enter` 确认或 `Escape` 关闭。分栏时，菜单会在当前活动的分栏内打开。
 
 - **统计口径**：基于完整 Markdown 源码并按文档版本缓存。`auto` 模式下含汉字文档显示非空白字符数，纯西文显示词数；菜单内同时列出预计阅读分钟数、源码行数、词数与字符数，一键切换主显示指标。选中文字时统一按 `选区量 / 全文量 单位` 显示。
 - **模式切换**：标出当前视图与对应快捷键，点击直接切换。
@@ -64,6 +62,7 @@ https://github.com/user-attachments/assets/ebd2875d-343d-4358-8c57-26550d7a30d4
 | 分组 | 主要设置项 | 用途 |
 | --- | --- | --- |
 | 源码视图 | `paraflow.source.lineNumbers`、`lineNumberStyle`、`lineNumberPosition` | 开关源码行号，切换 `compact`（仅当前行与整十行）或 `all`（全部行号），以及靠正文左缘（`body-left`）或编辑器左缘对齐 |
+| 正文排版 | `paraflow.editing.bodyTabMode`、`paraflow.editing.bodyTabSize` | 选择固定宽度（`fixed`）或对齐到下一个制表位（`tab-stops`）。宽度可设为 2–32 列，默认为 8 列。 |
 | 源码视图 | `paraflow.source.activeLine`、`whitespace`、`newlineMarkers`、`indentGuides`、`tabSize`、`scrollLimit` | 控制当前行连续高亮、空白符、换行符标记、缩进参考线、Tab 宽度与文末滚动边界 |
 | 表格与内容 | `paraflow.paste.livePreview`、`paraflow.paste.source`、`closeCodeFences` | 分别设置实时预览和源码视图的粘贴策略（`smart` / `exact`）及未闭合代码围栏补全 |
 | 状态栏 | `paraflow.statistics.enabled`、`statistics.metric`、`mode.enabled`、`mode.display` | 独立开关统计与模式状态栏项，设置默认统计单位（`auto` / `characters` / `words` / `lines` / `minutes`）与模式显示样式（图标、文字或组合） |

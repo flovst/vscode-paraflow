@@ -47,6 +47,10 @@ class HtmlBlockWidget extends WidgetType {
     const create = (node: HtmlSourceElement): HTMLElement => {
       const element = document.createElement(node.tag);
       sourcePositions.set(element, node.opening.to);
+      if (node.tag === "summary") {
+        element.contentEditable = "false";
+        element.setAttribute("aria-readonly", "true");
+      }
       if (node.tag === "details")
         (element as HTMLDetailsElement).open = node.open;
       for (const child of node.children) {
@@ -67,6 +71,10 @@ class HtmlBlockWidget extends WidgetType {
     }
     root.classList.add("paraflow-html-block");
     if (root.tagName !== "DETAILS") root.tabIndex = 0;
+    else {
+      root.tabIndex = 0;
+      root.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown ArrowLeft ArrowRight");
+    }
     root.setAttribute("aria-keyshortcuts", "F2");
     const locale = document.documentElement?.getAttribute("lang") ?? "";
     if (root.tagName === "VIDEO") {
@@ -117,7 +125,13 @@ class HtmlBlockWidget extends WidgetType {
       }
     });
     root.addEventListener("keydown", (event) => {
-      if ((event as KeyboardEvent).key === "F2") revealSource(event);
+      const key = (event as KeyboardEvent).key;
+      if (key === "F2") revealSource(event);
+      else if (root.tagName === "DETAILS" && ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        revealSource(event);
+      }
     });
     root.addEventListener("toggle", () => view.requestMeasure(), true);
     return root;
@@ -199,6 +213,17 @@ export const htmlBlockPresentation = [
     };
   }),
   htmlBlocks,
+  EditorView.atomicRanges.computeN([htmlBlocks], (state) => [
+    () => Decoration.set(
+      htmlSourceModel(state.doc, syntaxTree(state)).blocks.map((block) =>
+        Decoration.replace({ inclusiveStart: true, inclusiveEnd: false }).range(
+          state.doc.lineAt(block.from).from,
+          state.doc.lineAt(block.to).to,
+        ),
+      ),
+      true,
+    ),
+  ]),
   EditorView.baseTheme({
     ".paraflow-html-block": {
       boxSizing: "border-box",

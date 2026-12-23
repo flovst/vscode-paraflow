@@ -60,13 +60,12 @@ export function tableEdgeDestination(
     perpendicular > tracks[0][perpendicularEnd]
   )
     return null;
-  const next = tracks.findIndex(
-    (track) => coordinate < (track[start] + track[end]) / 2,
-  );
-  const gap = next < 0 ? tracks.length : next;
-  return gap <= first
-    ? gap
-    : gap <= last + 1
-      ? first
-      : gap - (last - first + 1);
+  // Treat the whole target track as its insertion zone. Requiring the pointer
+  // to cross a midpoint made the drop zone feel like a narrow slot, unlike
+  // the Obsidian implementation which resolves to the track under the pointer.
+  const target = tracks.findIndex((track) => coordinate <= track[end]);
+  const index = target < 0 ? tracks.length - 1 : target;
+  if (index < first) return index;
+  if (index > last) return index + 1 - (last - first + 1);
+  return first;
 }

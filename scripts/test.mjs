@@ -17,6 +17,7 @@ await import('./test-html-blocks.mjs');
 await import('./test-document-math.mjs');
 await import('./test-code-math-performance.mjs');
 await import('./test-table-refresh.mjs');
+await import('./test-table-geometry.mjs');
 
 await import('./test-appearance.mjs');
 await import('./test-appearance-order.mjs');
@@ -27,5 +28,7 @@ await import('./test-mixed-incremental.mjs');
 await import('./test-paragraph-incremental.mjs');
 await import('./test-view-modes.mjs');
 await import('./test-status-menu.mjs');
+await import('./test-live-preview-selection.mjs');
+await import('./test-mermaid-shadow.mjs');
 await import('./test-document-tail.mjs');
 await import('./test-mode-conflict.mjs');

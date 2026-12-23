@@ -105,18 +105,17 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
     await vscode.commands.executeCommand('paraflow.live');
     await set('appearance.colorScheme', 'light');
     await wait(async () => (await read()).scheme === 'light', 'light before preview');
-    const preview = vscode.commands.executeCommand('paraflow.chooseColorScheme');
-    try {
-      await wait(async () => {
-        if ((await read()).scheme === 'dark') return true;
-        await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
-        return false;
-      }, 'preview scheme without writing configuration');
-      assert.equal(vscode.workspace.getConfiguration('paraflow', uri).get('appearance.colorScheme'), 'light');
-    } finally {
-      await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
-      await preview;
-    }
+    // Configuration changes may leave focus on the workbench while the same
+    // custom editor remains mounted. Re-activate the tested editor before
+    // exercising a command whose user-facing menu is scoped to that editor.
+    await api.testEdit(key);
+    await wait(() => api.modeStatus().uri === key, 'settings editor active before theme manager');
+    await vscode.commands.executeCommand('paraflow.chooseColorScheme');
+    const themeTab = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).find(tab =>
+      tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('paraflow.themeManager'));
+    await wait(() => !!themeTab(), 'theme manager opens without changing configuration');
+    assert.equal(vscode.workspace.getConfiguration('paraflow', uri).get('appearance.colorScheme'), 'light');
+    await vscode.window.tabGroups.close(themeTab()!, true);
     await wait(async () => (await read()).scheme === 'light', 'cancel restores the previous scheme');
     await set('appearance.colorScheme', 'auto');
     for (const id of ['newsprint', 'pixyll', 'whitey', 'github']) {

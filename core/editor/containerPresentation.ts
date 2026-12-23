@@ -59,7 +59,7 @@ export function containerPresentation(
       offsets.push(`${offset()} 0`);
       images.push(`linear-gradient(${color}, ${color})`);
       sizes.push(
-        `${type ? CALLOUT_RAIL_WIDTH : "var(--paraflow-quote-width, 1px)"} 100%`,
+        `${CALLOUT_RAIL_WIDTH} 100%`,
       );
       const fill = type ? calloutFillColor(color) : color;
       filledImages.unshift(`linear-gradient(${fill}, ${fill})`);
@@ -97,6 +97,6 @@ export function containerPresentation(
     quoteOffsets,
     contentOffset: offset(),
     railStyle: `--paraflow-container-rail-offsets:${offsets.join(",")};--paraflow-container-rail-images:${images.join(",")};--paraflow-container-rail-sizes:${sizes.join(",")};--paraflow-container-fill-images:${filledImages.join(",")};--paraflow-container-fill-offsets:${[...offsets].reverse().join(",")};--paraflow-container-fill-sizes:${filledSizes.join(",")}`,
-    style: `--paraflow-container-padding:${offset()};--paraflow-quote-rail-offsets:${offsets.join(",")};--paraflow-quote-rail-images:${offsets.map(() => "linear-gradient(var(--paraflow-quote-rail, currentColor), var(--paraflow-quote-rail, currentColor))").join(",")}`,
+    style: `--paraflow-container-padding:${offset()};--paraflow-quote-rail-offsets:${offsets.join(",")};--paraflow-quote-rail-images:${offsets.map(() => "linear-gradient(var(--paraflow-quote-rail, currentColor), var(--paraflow-quote-rail, currentColor))").join(",")};--paraflow-quote-width:${CALLOUT_RAIL_WIDTH}`,
   };
 }

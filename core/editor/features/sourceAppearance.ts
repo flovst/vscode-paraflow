@@ -381,6 +381,14 @@ export function sourceAppearance(settings: EditorDisplaySettings) {
       } : {}),
     }),
     EditorView.baseTheme({
+      '.cm-editor:has(.cm-content[data-paraflow-editor-mode="source"]) .cm-selectionLayer': {
+        zIndex: "3",
+        pointerEvents: "none",
+      },
+      '.cm-editor:has(.cm-content[data-paraflow-editor-mode="source"]) .cm-cursorLayer': {
+        zIndex: "4",
+        pointerEvents: "none",
+      },
       '.cm-content[data-paraflow-editor-mode="source"]': {
         fontFamily: "var(--paraflow-font-family, system-ui, sans-serif)",
         lineHeight: "var(--paraflow-document-line-height, 1.6)",
