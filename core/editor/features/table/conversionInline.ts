@@ -335,6 +335,7 @@ export function markdownConversionRuns(
 export function htmlConversionRuns(
   nodes: readonly HtmlContentNode[],
   resources: ResourceContext,
+  onLoss?: (detail: string) => void,
 ): ConversionRun[] {
   const runs: ConversionRun[] = [];
   function visit(
@@ -342,22 +343,26 @@ export function htmlConversionRuns(
     marks: readonly Mark[],
     target: Link | null,
   ): boolean {
-    let nonempty = false;
+    let nonempty = false, afterParagraph = false;
     for (const node of nodes) {
+      const paragraph = node.kind === "element" && node.tag === "p";
+      // Match the single line break between adjacent flow and paragraph
+      // blocks in the HTML cell editor, including text after </p>.
+      if (nonempty && (paragraph || afterParagraph))
+        append(runs, { kind: "br", text: "", marks, link: target });
+      afterParagraph = paragraph;
       if (node.kind === "text") {
         append(runs, { kind: "text", text: node.value, marks, link: target });
         nonempty ||= node.value.length > 0;
         continue;
       }
-      if (
-        node.styles.length ||
-        node.attributes.some(
-          (attr) => node.tag !== "a" || !["href", "title"].includes(attr.name),
-        )
-      )
-        rejectConversion(
-          "Inline attributes or styles cannot be represented in Markdown.",
-        );
+      const omitted = node.attributes.filter(
+        attr => node.tag !== "a" || !["href", "title"].includes(attr.name),
+      );
+      if (node.styles.length || omitted.length) {
+        if (!onLoss) rejectConversion("Inline attributes or styles cannot be represented in Markdown.");
+        onLoss([node.tag, ...omitted.map(a => a.name), ...node.styles.map(s => s.property)].join(" "));
+      }
       const mark = Object.hasOwn(markAlias, node.tag)
         ? markAlias[node.tag]
         : undefined;
@@ -370,10 +375,12 @@ export function htmlConversionRuns(
         let nextTarget = target;
         if (node.tag === "a") {
           const href = node.attributes.find((attr) => attr.name === "href");
-          if (!href)
-            rejectConversion(
-              "Links without destinations cannot be represented.",
-            );
+          if (!href) {
+            if (!onLoss) rejectConversion("Links without destinations cannot be represented.");
+            onLoss("a");
+            nonempty = visit(node.children, marks, target) || nonempty;
+            continue;
+          }
           nextTarget = link(
             href.value,
             node.attributes.find((attr) => attr.name === "title")?.value ??
@@ -387,13 +394,15 @@ export function htmlConversionRuns(
             mark ? withMark(marks, mark) : marks,
             nextTarget,
           )
-        )
-          rejectConversion(
-            "Empty semantic markers cannot be represented in Markdown.",
-          );
-        nonempty = true;
-      } else
-        rejectConversion(`HTML ${node.tag} cannot be represented in Markdown.`);
+        ) {
+          if (!onLoss) rejectConversion("Empty semantic markers cannot be represented in Markdown.");
+          onLoss(node.tag);
+        } else nonempty = true;
+      } else {
+        if (!onLoss) rejectConversion(`HTML ${node.tag} cannot be represented in Markdown.`);
+        onLoss(node.tag);
+        nonempty = visit(node.children, marks, target) || nonempty;
+      }
     }
     return nonempty;
   }

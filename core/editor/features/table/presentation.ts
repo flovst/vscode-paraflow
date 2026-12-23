@@ -370,6 +370,14 @@ export function createTablePresentationExtension(
         maxInlineSize: "24em",
         overflowWrap: "anywhere",
       },
+      ".paraflow-table-conversion-review [role=alert]": {
+        maxInlineSize: "28em",
+        maxBlockSize: "12em",
+        overflow: "auto",
+        whiteSpace: "pre-line",
+        overflowWrap: "anywhere",
+        padding: ".4em",
+      },
       ".paraflow-table-toolbar-status:empty": { display: "none" },
       ".paraflow-html-table-parameters": { display: "grid", gap: ".25em" },
       ".paraflow-table-actions [data-table-panel=more] > .paraflow-table-action-group":

@@ -12,7 +12,7 @@ import {
 } from "./actionControls";
 import { createTableConversionControls } from "./conversionControls";
 import { runTableVerticalAlignment } from "./conversionTransaction";
-import { focusConvertedTableWrapper } from "./conversionView";
+import { restoreConvertedTableFocus } from "./conversionView";
 import {
   attachTableContextMenu,
   tableMenuButton,
@@ -366,7 +366,7 @@ export function createTableToolbar(
       );
       if (result.kind === "applied") {
         dom.open = false;
-        focusConvertedTableWrapper(view, onError);
+        restoreConvertedTableFocus(view, onError);
       } else if (result.kind === "rejected") {
         notice.textContent = result.reason;
         menu.openAt("more", summary);

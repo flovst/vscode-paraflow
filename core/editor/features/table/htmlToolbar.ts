@@ -410,6 +410,7 @@ export function createHtmlTableToolbar(
     return ticket;
   }
   function cancel(focus = false) {
+    conversion.cancel();
     if (format.cancel(focus) || textFormat.cancel(focus)) {
       refresh();
       return;

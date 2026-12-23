@@ -1,26 +1,37 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
-async function load(entry, name) {
-  const bundle = await build({ entryPoints: [entry], bundle: true, format: 'esm', write: false });
-  return import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64')).then(module => module[name]);
+const bundle = await build({
+  stdin: { contents: `
+    export * from './core/editor/features/table/edgeGeometry';
+    export * from './core/editor/features/table/htmlEdgeGeometry';
+  `, resolveDir:process.cwd() },
+  bundle:true,format:'esm',write:false,
+});
+const { tableEdgeDestination, htmlTableEdgeTracks, tableEdgeHit } =
+  await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const table = { top:0,bottom:100,left:0,right:100 };
+const tracks = Array.from({length:5}, (_,i) => ({first:i,last:i,start:i*20,end:i*20+20}));
+for (const axis of ['row','column']) {
+  const row = axis === 'row';
+  const drop = (start,end,point,clip=table) => tableEdgeDestination(
+    table, clip, tracks, axis, start, end, row ? 50 : point, row ? point : 50, 16);
+  for (const first of [0,1,3,4]) for (const last of [first,Math.min(4,first+1)]) {
+    for (const track of tracks) for (const point of [track.start+1,track.end-1]) {
+      const to = track.first;
+      const target = to < first ? {destination:to, coordinate:track.start}
+        : to > last ? {destination:to-last+first, coordinate:track.end} : null;
+      assert.deepEqual(drop(first,last,point),target,`${axis} ${first}–${last} → ${point}`);
+    }
+  }
+  assert.equal(drop(0,0,61,{...table,[row?'bottom':'right']:70}),null,'hidden insertion edge');
+  assert.equal(drop(0,0,101),null,'outside table');
 }
-
-const tableEdgeDestination = await load('core/editor/features/table/edgeGeometry.ts', 'tableEdgeDestination');
-const htmlTableEdgeDestination = await load('core/editor/features/table/htmlEdgeGeometry.ts', 'htmlTableEdgeDestination');
-const rows = [0, 20, 40].map(top => ({ top, bottom: top + 20, left: 0, right: 120 }));
-const columns = [0, 40, 80].map(left => ({ top: 0, bottom: 60, left, right: left + 40 }));
-
-assert.equal(tableEdgeDestination(rows, 'row', 1, 1, 60, 5), 0, 'a row before the selection stays before it');
-assert.equal(tableEdgeDestination(rows, 'row', 1, 1, 60, 25), 1, 'the selected row remains a no-op target');
-assert.equal(tableEdgeDestination(rows, 'row', 1, 1, 60, 45), 2, 'a row after the selection moves below the target row');
-assert.equal(tableEdgeDestination(columns, 'column', 1, 1, 5, 30), 0, 'a column before the selection stays before it');
-assert.equal(tableEdgeDestination(columns, 'column', 1, 1, 50, 30), 1, 'the selected column remains a no-op target');
-assert.equal(tableEdgeDestination(columns, 'column', 1, 1, 90, 30), 2, 'a column after the selection moves beyond the target column');
-
-const table = { top: 0, bottom: 60, left: 0, right: 120 };
-const clip = { ...table };
-const htmlRows = rows.map((row, index) => ({ first: index, last: index, start: row.top, end: row.bottom }));
-assert.equal(htmlTableEdgeDestination(table, clip, htmlRows, 'row', 1, 1, 60, 45, 16)?.destination, 2,
-  'HTML and Markdown rows use the same after-target destination');
-console.log('Table edge geometry passed: before, selected, after and row/column targets.');
+const merged = htmlTableEdgeTracks({rows:1,columns:3,anchors:[
+  {column:0,cell:{columnSpan:2}},{column:2,cell:{columnSpan:1}}
+]}, [table], [{left:0,right:70},{left:70,right:100}]);
+assert.deepEqual(tableEdgeHit(table,table,merged,65,0,16),{axis:'column',first:0,last:1});
+assert.deepEqual(tableEdgeDestination(table,table,merged.columns,'column',0,1,71,10,16),
+  {destination:1,coordinate:100},'the merged track moves as a unit');
+assert.equal(tableEdgeDestination(table,table,merged.columns,'column',0,0,71,10,16),null);
+console.log('Table edge geometry passed for both axes, whole tracks, clipped and merged cells.');

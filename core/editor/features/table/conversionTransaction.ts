@@ -7,6 +7,7 @@ import {
   planMarkdownTableToHtml,
   planMarkdownTableVerticalAlignment,
   type TableConversionPlan,
+  type TableConversionLoss,
 } from "./conversion";
 import {
   runHtmlTableColumnAlignment,
@@ -34,6 +35,7 @@ import {
   tableGridSelection,
   type TableGridSelection,
 } from "./state";
+import { conversionSelection } from "./conversionView";
 import { tableExit } from "./exitState";
 import type { ResourceContext } from "../../../preview/resourceResolver";
 
@@ -102,6 +104,7 @@ type TableConversionResult =
 export function previewTableConversion(
   view: EditorView,
   target: TableConversionTarget,
+  force = false,
 ): TableConversionPlan | { kind: "unavailable" } {
   const state = view.state;
   const parser = state.facet(language)?.parser;
@@ -143,16 +146,36 @@ export function previewTableConversion(
     tableFocus(state)
   )
     return { kind: "unavailable" };
-  return planHtmlTableToMarkdown(entry.content, context.resources, parser);
+  return planHtmlTableToMarkdown(entry.content, context.resources, parser, force);
 }
 
 export function runTableConversion(
   view: EditorView,
   target: TableConversionTarget,
-): TableConversionResult {
+): TableConversionResult | {
+  kind: "confirmation";
+  losses: TableConversionLoss[];
+  confirm(): TableConversionResult;
+} {
   const plan = previewTableConversion(view, target);
-  if (plan.kind !== "change") return plan;
-  return applyConversion(view, target.kind, plan);
+  if (plan.kind === "change") return applyConversion(view, target.kind, plan);
+  if (target.kind !== "html" || plan.kind !== "rejected") return plan;
+  const preview = previewTableConversion(view, target, true);
+  if (preview.kind !== "change" || !preview.losses?.length) return plan;
+  const before = view.state, focus = htmlTableFocus(before);
+  return {
+    kind: "confirmation",
+    losses: preview.losses,
+    confirm() {
+      const state = view.state;
+      if (view.composing || state.readOnly || state.doc !== before.doc ||
+          state.facet(language) !== before.facet(language) ||
+          htmlTableContext(state) !== target.target.context || htmlTableFocus(state) !== focus ||
+          htmlTableGridSelection(state) || tableGridSelection(state))
+        return { kind: "unavailable" };
+      return applyConversion(view, "html", preview);
+    },
+  };
 }
 
 export function runTableVerticalAlignment(
@@ -215,24 +238,6 @@ function applyConversion(
   const previous = (sourceKind === "markdown" ? tableFocus : htmlTableFocus)(
     before,
   )!;
-  const row = previous.row,
-    column = previous.column;
-  const focus = {
-    tableFrom: plan.change.from,
-    row,
-    column,
-    anchor: 0,
-    head: 0,
-  };
-  const effect = (
-    sourceKind === "markdown" ? setHtmlTableFocus : setTableFocus
-  ).of(focus);
-  const range = alignment?.range
-    ? { ...alignment.range, tableFrom: focus.tableFrom }
-    : null;
-  const effects = range
-    ? [effect, setHtmlTableGridSelection.of(range)]
-    : [effect];
   const event = alignment
     ? "input.table.convert.vertical-align"
     : "input.table.convert";
@@ -240,7 +245,7 @@ function applyConversion(
     ...plan.change,
     insert: Text.of(plan.change.insert.split("\n")),
   });
-  const candidate = before.update({ changes, effects, filter: false });
+  const candidate = before.update({ changes, filter: false });
   const resources = htmlTableContext(before)!.resources;
   const kind = sourceKind === "markdown" ? "html" : "markdown";
   const end = plan.change.from + plan.change.insert.length;
@@ -260,10 +265,12 @@ function applyConversion(
           "The converted HTML table would change its container or absorb adjacent Markdown.",
       };
   }
-  const selection = (
-    sourceKind === "markdown" ? htmlTableFocusSelection : tableFocusSelection
-  )(candidate.state);
-  if (!selection) return { kind: "unavailable" };
+  const mapped = conversionSelection(view, candidate.state, previous, kind === "html", !!plan.headerAdded);
+  if (!mapped) return { kind: "unavailable" };
+  const { focus, selection } = mapped;
+  const effect = (kind === "html" ? setHtmlTableFocus : setTableFocus).of(focus);
+  const range = alignment?.range ?? null;
+  const effects = range ? [effect, setHtmlTableGridSelection.of(range)] : [effect];
   const transaction = before.update({
     changes,
     effects,
@@ -274,10 +281,10 @@ function applyConversion(
   const actual = (kind === "html" ? htmlTableFocus : tableFocus)(after);
   const matchesFocus = (value: typeof actual) =>
     value?.tableFrom === plan.change.from &&
-    value.row === row &&
-    value.column === column &&
-    value.anchor === 0 &&
-    value.head === 0;
+    value.row === focus.row &&
+    value.column === focus.column &&
+    value.anchor === focus.anchor &&
+    value.head === focus.head;
   if (
     !sameTableChanges(transaction.changes, changes) ||
     !transaction.newDoc.eq(expectedDoc) ||

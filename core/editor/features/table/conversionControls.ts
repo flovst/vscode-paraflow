@@ -7,7 +7,7 @@ import {
   runTableConversion,
   type TableConversionTarget,
 } from "./conversionTransaction";
-import { focusConvertedTableWrapper } from "./conversionView";
+import { restoreConvertedTableFocus } from "./conversionView";
 import { tableLabel } from "./labels";
 
 export function createTableConversionControls(
@@ -58,31 +58,79 @@ export function createTableConversionControls(
       !tableFocus(state)
     );
   }
-  function refresh() {
+  let pending: { owner: TableConversionTarget; focus: ReturnType<typeof htmlTableFocus> } | null = null;
+  const review = document.createElement("div");
+  review.className = "paraflow-table-conversion-review";
+  panel.append(review);
+  function cancel() {
+    if (!pending) return;
+    pending = null;
     button.disabled = !available(target());
+    if (toolbar.open && review.contains(document.activeElement))
+      button.focus({ preventScroll: true });
+    review.replaceChildren();
+    host.status("");
+  }
+  function current() {
+    return pending && toolbar.open && !panel.hidden && button.isConnected &&
+      available(pending.owner) && htmlTableFocus(view.state) === pending.focus;
+  }
+  function refresh() {
+    if (pending && !current()) cancel();
+    button.disabled = !!pending || !available(target());
+  }
+  function show(result: ReturnType<typeof runTableConversion>, owner: TableConversionTarget) {
+    if (result.kind === "applied") {
+      host.close();
+      restoreConvertedTableFocus(view, host.onError);
+    } else if (result.kind === "confirmation") {
+      pending = { owner, focus: htmlTableFocus(view.state) };
+      const summary = document.createElement("div");
+      summary.setAttribute("role", "alert");
+      summary.textContent = [label("Conversion will make these changes:"), ...result.losses.map(loss => {
+        const row = loss.row === undefined ? "" : label("Row {n}").replace("{n}", String(loss.row + 1));
+        const column = loss.column === undefined ? "" : label("Column {n}").replace("{n}", String(loss.column + 1));
+        return [row, column, label(loss.reason), loss.detail].filter(Boolean).join(" ");
+      })].join("\n");
+      const back = document.createElement("button");
+      const confirm = document.createElement("button");
+      for (const item of [back, confirm]) {
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+      }
+      back.textContent = label("Cancel");
+      confirm.textContent = label("Force conversion to Markdown");
+      back.onclick = () => {
+        cancel();
+        button.focus({ preventScroll: true });
+      };
+      confirm.onclick = () => {
+        if (!confirm.isConnected || !current()) return;
+        try {
+          cancel();
+          show(result.confirm(), owner);
+        } catch (error) {
+          host.onError(error);
+        }
+      };
+      review.append(summary, back, confirm);
+      host.status("");
+      back.focus({ preventScroll: true });
+      button.disabled = true;
+    } else {
+      host.status(result.kind === "rejected"
+        ? label("Conversion rejected: {reason}").replace("{reason}", label(result.reason))
+        : label("Conversion unavailable."));
+    }
   }
   button.addEventListener("click", () => {
-    if (!button.isConnected || !toolbar.open || panel.hidden) return;
+    if (!button.isConnected || !toolbar.open || panel.hidden || pending) return;
     try {
       const owner = target();
-      if (!available(owner)) return;
-      const result = runTableConversion(view, owner);
-      if (result.kind === "applied") {
-        host.close();
-        focusConvertedTableWrapper(view, host.onError);
-      } else {
-        host.status(
-          result.kind === "rejected"
-            ? label("Conversion rejected: {reason}").replace(
-                "{reason}",
-                label(result.reason),
-              )
-            : label("Conversion unavailable."),
-        );
-      }
+      if (available(owner)) show(runTableConversion(view, owner), owner);
     } catch (error) {
       host.onError(error);
     }
   });
-  return { button, refresh };
+  return { button, refresh, cancel };
 }

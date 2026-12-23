@@ -136,6 +136,51 @@ try {
   publish();
   assert.equal(cells()[0].getAttribute('contenteditable'), 'true');
 
+  // The HTML source menu must preserve the original until the user accepts
+  // the listed losses. Each merged anchor contributes exactly one cell.
+  const merged = '<table><tr><td rowspan="2" colspan="2" style="vertical-align:middle"><strong>two</strong></td>' +
+    '<td>Q</td></tr><tr><td><p><u>R</u></p>S</td></tr></table>';
+  const convert = async (value) => {
+    text = value;
+    publish();
+    const pos = text.indexOf('two');
+    binding.restoreEditingSelection({anchor:pos+2, head:pos+1});
+    await binding.focus();
+    const button = editor.querySelector('[data-table-panel=source] > button');
+    if (!button.closest('details').open) editor.querySelector('.paraflow-table-toolbar-source').click();
+    button.click();
+    await Promise.resolve();
+    return editor.querySelector('.paraflow-table-conversion-review');
+  };
+  let review = await convert(merged);
+  assert.match(review.textContent, /Row 1 Column 1 Keep merged.*2 × 2/);
+  assert.match(review.textContent, /vertical-align=middle/);
+  assert.match(review.textContent, /Row 2 Column 3 Remove inline formatting u/);
+  assert.equal(text, merged);
+  review.querySelector('button').click();
+  assert.equal(text, merged);
+  const stale = (await convert(merged)).lastElementChild;
+  text = merged.replace('Q','fresh');
+  publish();
+  stale.click();
+  assert.equal(text, merged.replace('Q','fresh'));
+  review = await convert(merged);
+  review.lastElementChild.click();
+  await Promise.resolve();
+  assert.equal(text, '|  |  |  |\n| --- | --- | --- |\n| **two** |  | Q |\n|  |  | R<br>S |');
+  const selected = () => {
+    const pos = text.indexOf('two');
+    assert.deepEqual({...binding.viewState().selection},{anchor:pos+2,head:pos+1});
+    assert.ok(document.activeElement.closest('.paraflow-table-cell-input,.paraflow-table-cell-content'));
+  };
+  selected();
+  await convert('| A | B |\n| --- | --- |\n| one | **two** |');
+  assert.match(text, /<strong>two<\/strong>/);
+  selected();
+  await convert(text);
+  assert.match(text, /one \| \*\*two\*\*/);
+  selected();
+
   // Keep the whole table mounted. Typing after it used to rebuild all 204
   // projections and flatten a long document hundreds of times per edit.
   const table = '| A | B | C | D |\n| --- | --- | --- | --- |\n' +

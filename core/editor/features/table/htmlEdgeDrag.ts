@@ -8,11 +8,8 @@ import {
   htmlTableGridBounds,
   htmlTableGridSelection,
 } from "./htmlState";
-import {
-  htmlTableEdgeDestination,
-  htmlTableEdgeHit,
-  htmlTableEdgeTracks,
-} from "./htmlEdgeGeometry";
+import { tableEdgeDestination, tableEdgeHit } from "./edgeGeometry";
+import { htmlTableEdgeTracks } from "./htmlEdgeGeometry";
 import { planHtmlTableReorder } from "./htmlReorder";
 
 export function createHtmlTableEdgeDrag(
@@ -171,7 +168,7 @@ export function createHtmlTableEdgeDrag(
     );
   }
   function hit(event: PointerEvent, g: ReturnType<typeof geometry>) {
-    return htmlTableEdgeHit(
+    return tableEdgeHit(
       g.table,
       g.clip,
       g.tracks,
@@ -188,7 +185,7 @@ export function createHtmlTableEdgeDrag(
       g = geometry(owner),
       tracks = drag.axis === "row" ? g.tracks.rows : g.tracks.columns;
     if (!tracks) return null;
-    const destination = htmlTableEdgeDestination(
+    const destination = tableEdgeDestination(
       g.table,
       g.clip,
       tracks,

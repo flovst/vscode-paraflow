@@ -1,84 +1,91 @@
+import { EditorSelection, type EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { tableContext } from "./context";
 import { htmlTableContext } from "./htmlContext";
-import { tableFocus } from "./state";
+import { tableFocus, type TableFocus } from "./state";
 import { htmlTableFocus } from "./htmlState";
-import { markdownTableCellView } from "./presentation";
-import { htmlTableCellView } from "./htmlPresentation";
-import { runTableHistory } from "./transaction";
+import { restoreMarkdownTableFocus } from "./presentation";
+import { restoreHtmlTableFocus } from "./htmlPresentation";
+import { createTableCellProjection } from "./cellProjection";
+import {
+  buildHtmlCellEditingModel,
+  htmlCellSourcePosition,
+  htmlCellTextPosition,
+} from "./htmlCellEditing";
 
-/** Resolve the mounted destination through its logical cell, without entering editing. */
-export function focusConvertedTableWrapper(
+// Transfer just the focused cell through visible text. Offsets inside Markdown
+// delimiters, entities and HTML tags are not interchangeable.
+export function conversionSelection(
   view: EditorView,
-  onError: (error: unknown) => void,
-): void {
-  const markdown = tableFocus(view.state),
-    html = htmlTableFocus(view.state);
-  let wrapper: HTMLElement | null = null;
-  if (markdown) {
-    const index = tableContext(view.state)!.tables.findIndex(
-      (table) => table.syntax.from === markdown.tableFrom,
-    );
-    wrapper = markdownTableCellView(
-      view,
-      index,
-      markdown.row,
-      markdown.column,
-    )!.dom.closest(".paraflow-markdown-table") as HTMLElement;
-  } else if (html) {
-    const index = htmlTableContext(view.state)!.tables.findIndex(
-      (entry) => entry.table.syntax.from === html.tableFrom,
-    );
-    wrapper = htmlTableCellView(
-      view,
-      index,
-      html.row,
-      html.column,
-    )!.dom.closest(".paraflow-html-table") as HTMLElement;
+  after: EditorState,
+  previous: TableFocus,
+  toHtml: boolean,
+  addedHeader: boolean,
+) {
+  const markdown = toHtml ? view.state : after;
+  const html = toHtml ? after : view.state;
+  const { tableFrom, column } = previous;
+  const row = previous.row + Number(addedHeader);
+  const model = tableContext(markdown);
+  const table = model?.tables.findIndex(t => t.syntax.from === tableFrom) ?? -1;
+  const target = model?.tables[table]?.rows[row];
+  const entry = htmlTableContext(html)?.tables.find(t => t.table.syntax.from === tableFrom);
+  if (!target?.cells[column] || entry?.kind !== "table") return null;
+  const body = target.cells[column].body;
+  const mdFrom = body?.from ?? target.syntax.to;
+  const cell = buildHtmlCellEditingModel(entry.content, previous.row, column);
+  const htmlFrom = cell.cell.body.from;
+  const from = toHtml ? htmlFrom : mdFrom;
+  const selection = (anchor: number, head: number) => ({
+    focus: { tableFrom, row, column, anchor, head },
+    selection: EditorSelection.single(from + anchor, from + head),
+  });
+  if (!body || !cell.text) return selection(0, 0);
+  if (cell.text === markdown.doc.sliceString(mdFrom, body.to) &&
+      cell.text === html.doc.sliceString(htmlFrom, cell.cell.body.to))
+    return selection(previous.anchor, previous.head);
+
+  const document = view.dom.ownerDocument!;
+  const projection = createTableCellProjection(document, markdown, table, row, column);
+  function map(offset: number) {
+    if (toHtml) {
+      const { node, offset: end } = projection.domPosition(mdFrom + offset, 1);
+      const range = document.createRange();
+      range.selectNodeContents(projection.dom);
+      range.setEnd(node, end);
+      const index = Math.min(range.toString().length, cell.text.length);
+      return htmlCellSourcePosition(cell, index, index ? -1 : 1) - htmlFrom;
+    }
+    let index = htmlCellTextPosition(cell, htmlFrom + offset, 1);
+    const walker = document.createTreeWalker(projection.dom, 4 /* SHOW_TEXT */);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const length = node.textContent!.length;
+      if (index <= length)
+        return (projection.sourcePosition(node, index, index ? -1 : 1) ?? mdFrom) - mdFrom;
+      index -= length;
+    }
+    return body!.to - mdFrom;
   }
-  if (!wrapper) return;
-  const destination = wrapper as Omit<HTMLElement, "onkeydown"> & {
-      onkeydown: (event: KeyboardEvent) => void;
-    },
-    document = destination.ownerDocument!,
-    active = document.activeElement;
-  // Closing a toolbar removes the focused button before this microtask runs.
-  // Keep the guard for a real competing focus change, while allowing the
-  // normal button-to-body transition to restore the converted table focus.
+  try {
+    return selection(map(previous.anchor), map(previous.head));
+  } finally {
+    projection.destroy();
+  }
+}
+
+export function restoreConvertedTableFocus(view: EditorView, onError: (error: unknown) => void) {
+  const { doc } = view.state;
+  const focus = htmlTableFocus(view.state) ?? tableFocus(view.state);
+  const document = view.dom.ownerDocument!;
+  const active = document.activeElement;
   queueMicrotask(() => {
-    if (
-      !destination.isConnected ||
-      (document.activeElement !== active &&
-        document.activeElement !== document.body &&
-        !active?.closest(".paraflow-table-toolbar"))
-    )
-      return;
-    destination.tabIndex = -1;
-    // CodeMirror ignores key events from the table widget itself.
-    destination.onkeydown = (event) => {
-      const key = event.key.toLowerCase();
-      if (
-        event.target !== destination ||
-        event.defaultPrevented ||
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        (key !== "z" && key !== "y")
-      )
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.isComposing || view.composing || view.state.readOnly) return;
-      try {
-        if (
-          runTableHistory(view, key === "y" || event.shiftKey) &&
-          !view.dom.contains(document.activeElement)
-        )
-          view.focus();
-      } catch (error) {
-        onError(error);
-      }
-    };
-    destination.focus({ preventScroll: true });
-    document.getSelection()?.removeAllRanges();
+    if (!view.dom.isConnected || view.state.doc !== doc ||
+        (htmlTableFocus(view.state) ?? tableFocus(view.state)) !== focus ||
+        (document.activeElement !== active && document.activeElement !== document.body)) return;
+    try {
+      if (!restoreHtmlTableFocus(view)) restoreMarkdownTableFocus(view);
+    } catch (error) {
+      onError(error);
+    }
   });
 }

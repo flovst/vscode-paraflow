@@ -29,75 +29,111 @@ import {
   type ConversionRun,
 } from "./conversionInline";
 
+export interface TableConversionLoss {
+  reason: string;
+  row?: number;
+  column?: number;
+  detail?: string;
+}
+
 export type TableConversionPlan =
   | { kind: "rejected"; reason: string }
-  | { kind: "change"; change: TableSourceChange; preview: HtmlTableContent };
+  | {
+      kind: "change";
+      change: TableSourceChange;
+      preview: HtmlTableContent;
+      headerAdded?: boolean;
+      losses?: TableConversionLoss[];
+    };
 
 interface SemanticTable {
   alignments: readonly TableAlignment[];
   rows: readonly (readonly ConversionRun[][])[];
 }
+
 function htmlSemantics(
   content: HtmlTableContent,
   resources: ResourceContext,
+  losses?: TableConversionLoss[],
 ): SemanticTable {
-  const noMetadata = (value: {
-    attributes: readonly unknown[];
-    styles: readonly unknown[];
-  }) => {
-    if (value.attributes.length || value.styles.length)
-      rejectConversion(
-        "Table, group or row metadata cannot be represented in Markdown.",
-      );
-  };
-  noMetadata(content);
-  const groups = content.groups;
-  const implicit =
-    groups.length === 1 && groups[0].group.kind === "implicit-body";
-  const canonical =
-    groups[0].group.kind === "thead" &&
-    groups[0].rows.length === 1 &&
-    (groups.length === 1 ||
-      (groups.length === 2 && groups[1].group.kind === "tbody"));
-  if (!implicit && !canonical)
-    rejectConversion("Row groups do not express one header and one body.");
-  for (const group of groups) noMetadata(group);
-  const rows = groups.flatMap((group) => group.rows),
-    alignments: TableAlignment[] = [];
-  const cells = rows.map((row, r) => {
-    noMetadata(row);
-    return row.cells.map((cell, c) => {
-      if (cell.cell.rowSpan !== 1 || cell.cell.columnSpan !== 1)
-        rejectConversion("Spanning cells cannot be represented in Markdown.");
-      if (cell.cell.role !== (r === 0 ? "th" : "td"))
-        rejectConversion(
-          "Only a complete header row followed by data rows is representable.",
-        );
-      if (cell.styles.some((style) => style.property === "vertical-align"))
-        rejectConversion(
-          "Remove vertical alignment before converting the table to Markdown.",
-        );
-      if (
-        cell.attributes.length ||
-        cell.styles.some(
-          (style) =>
-            style.property !== "text-align" ||
-            !["left", "center", "right"].includes(style.value),
-        )
-      )
-        rejectConversion(
-          "Cell attributes or styles cannot be represented in Markdown.",
-        );
-      const alignment = (cell.styles[0]?.value ?? "default") as TableAlignment;
-      if (r === 0) alignments.push(alignment);
-      else if (alignments[c] !== alignment)
-        rejectConversion(
-          "Alignment must be consistent throughout each column.",
-        );
-      return htmlConversionRuns(cell.children, resources);
-    });
-  });
-  return { alignments, rows: cells };
+  const { groups, grid } = content;
+  const implicit = groups.length === 1 && groups[0].group.kind === "implicit-body";
+  const canonical = groups[0].group.kind === "thead" && groups[0].rows.length === 1 &&
+    (groups.length === 1 || (groups.length === 2 && groups[1].group.kind === "tbody"));
+  if (!implicit && !canonical) {
+    if (!losses) rejectConversion("Row groups do not express one header and one body.");
+    losses.push({ reason: "Flatten row groups", detail: groups.map(g => g.group.kind).join(", ") });
+  }
+  function metadata(item: Pick<HtmlTableContent, "attributes" | "styles">, row?: number) {
+    if (!item.attributes.length && !item.styles.length) return;
+    if (!losses) rejectConversion("Table, group or row metadata cannot be represented in Markdown.");
+    losses.push({ row, reason: "Remove table or row formatting",
+      detail: [...item.attributes.map(a => a.name), ...item.styles.map(s => s.property)].join(", ") });
+  }
+  metadata(content);
+  const headerAdded = groups[0].rows[0].cells.some(cell => cell.cell.role !== "th");
+  if (headerAdded) {
+    if (!losses) rejectConversion("Only a complete header row followed by data rows is representable.");
+    losses.push({ reason: "Insert an empty header above the original data" });
+  }
+  const alignments: TableAlignment[] = [];
+  const rows = Array.from({ length: grid.rows + Number(headerAdded) },
+    () => Array.from({ length: grid.columns }, (): ConversionRun[] => []));
+  let r = 0, index = 0;
+  for (const group of groups) {
+    metadata(group, r);
+    for (const row of group.rows) {
+      metadata(row, r);
+      for (const cell of row.cells) {
+        // The content and anchors share source order. A covered slot has no
+        // anchor of its own and stays empty, including on later rows.
+        const { column: c } = grid.anchors[index++];
+        const { columnSpan, rowSpan, role } = cell.cell;
+        const report = (reason: string, detail?: string) =>
+          losses!.push({ row: r, column: c, reason, detail });
+        if (rowSpan !== 1 || columnSpan !== 1) {
+          if (!losses) rejectConversion("Spanning cells cannot be represented in Markdown.");
+          report("Keep merged content at the top left and blank the other cells", `${rowSpan} × ${columnSpan}`);
+        }
+        if (role !== (r === 0 && !headerAdded ? "th" : "td")) {
+          if (!losses) rejectConversion("Only a complete header row followed by data rows is representable.");
+          report("Convert a header cell to a data cell");
+        }
+        const align = cell.styles.find(s => s.property === "text-align");
+        const supported = align && ["left", "center", "right"].includes(align.value) ? align : undefined;
+        const omitted = cell.styles.filter(s => s !== supported);
+        if (cell.attributes.length || omitted.length) {
+          if (!losses && omitted.some(s => s.property === "vertical-align"))
+            rejectConversion("Remove vertical alignment before converting the table to Markdown.");
+          if (!losses) rejectConversion("Cell attributes or styles cannot be represented in Markdown.");
+          report("Remove cell formatting", [...cell.attributes.map(a => a.name),
+            ...omitted.map(s => s.property + "=" + s.value)].join(", "));
+        }
+        const alignment = (supported?.value ?? "default") as TableAlignment;
+        for (let column = c; column < c + columnSpan; column++) {
+          if (r === 0) alignments[column] = alignment;
+          else if (alignments[column] !== alignment) {
+            if (!losses) rejectConversion("Alignment must be consistent throughout each column.");
+            alignments[column] = "default";
+          }
+        }
+        rows[r + Number(headerAdded)][c] = htmlConversionRuns(cell.children, resources,
+          losses ? detail => report("Remove inline formatting", detail) : undefined);
+      }
+      r++;
+    }
+  }
+  if (losses) {
+    let i = 0;
+    for (const group of groups) for (const row of group.rows) for (const cell of row.cells) {
+      const { row: r, column: c } = grid.anchors[i++];
+      const align = cell.styles.find(s => s.property === "text-align")?.value;
+      if (align && ["left", "center", "right"].includes(align) &&
+          alignments.slice(c, c + cell.cell.columnSpan).some(a => a !== align))
+        losses.push({ row: r, column: c, reason: "Remove inconsistent column alignment", detail: align });
+    }
+  }
+  return { alignments, rows };
 }
 function markdownSemantics(
   model: MarkdownTableModel,
@@ -264,6 +300,7 @@ export function planHtmlTableToMarkdown(
   content: HtmlTableContent,
   resources: ResourceContext,
   parser: Parser,
+  force = false,
 ): TableConversionPlan {
   return planned(() => {
     const table = content.grid.table,
@@ -278,7 +315,8 @@ export function planHtmlTableToMarkdown(
       rejectConversion(
         "Only complete, current HTML table owners can be converted.",
       );
-    const intended = htmlSemantics(content, resources);
+    const losses: TableConversionLoss[] | undefined = force ? [] : undefined;
+    const intended = htmlSemantics(content, resources, losses);
     const rows = intended.rows.map(
       (cells) => `| ${cells.map(conversionRunsMarkdown).join(" | ")} |`,
     );
@@ -319,6 +357,8 @@ export function planHtmlTableToMarkdown(
       kind: "change",
       change: { ...range, insert },
       preview: forward.preview,
+      losses,
+      headerAdded: intended.rows.length > content.grid.rows,
     };
   });
 }

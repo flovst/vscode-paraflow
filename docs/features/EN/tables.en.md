@@ -31,6 +31,7 @@ HTML tables share the same cell editing and IME composition handling as Markdown
 - `Shift + Click` or mouse drag selection across multiple cells (including editing and rectangular range selection across `rowspan` and `colspan` merged cells)
 - **Merged cells and table properties:** supports `rowspan`/`colspan` layout, vertical alignment, and range operations via the inline `Table properties` panel
 - **Automatic HTML upgrade:** applying HTML-only formatting such as vertical alignment or cell merging to a Markdown table converts supported tables cleanly to standard HTML
+- **Convert to Markdown** from the table toolbar’s `HTML` menu. If merged cells or formatting require changes, review the list and cancel or confirm the conversion. Merged content stays in the top-left cell, other covered cells stay empty, and a missing header gets a new blank row. Press `Ctrl + Z` once to restore the original table.
 - **Native undo and redo:** every cell edit, row insertion, conversion, or merge integrates with VS Code's `Ctrl + Z` / `Ctrl + Y` history while preserving cell focus
 
 ## Settings

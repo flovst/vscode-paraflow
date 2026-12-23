@@ -88,23 +88,13 @@ export function createTableEdgeDrag(
     return {
       table: tableRect,
       clip,
-      rows: [...table.rows].map((row) => {
-        const rect = row.getBoundingClientRect();
-        return {
-          left: tableRect.left,
-          right: tableRect.right,
-          top: rect.top,
-          bottom: rect.bottom,
-        };
+      rows: [...table.rows].map((row, i) => {
+        const { top, bottom } = row.getBoundingClientRect();
+        return { first: i, last: i, start: top, end: bottom };
       }),
-      columns: [...table.rows[0].children].map((cell) => {
-        const rect = cell.getBoundingClientRect();
-        return {
-          left: rect.left,
-          right: rect.right,
-          top: tableRect.top,
-          bottom: tableRect.bottom,
-        };
+      columns: [...table.rows[0].children].map((cell, i) => {
+        const { left, right } = cell.getBoundingClientRect();
+        return { first: i, last: i, start: left, end: right };
       }),
       em: parseFloat(window.getComputedStyle(wrapper)!.fontSize) * zoom,
     };
@@ -123,8 +113,7 @@ export function createTableEdgeDrag(
     return tableEdgeHit(
       g.table,
       g.clip,
-      g.rows,
-      g.columns,
+      g,
       event.clientX,
       event.clientY,
       g.em,
@@ -161,36 +150,12 @@ export function createTableEdgeDrag(
         (axis === "row" ? event.clientY - origin.y : g.table.top - table.top),
     );
   };
-  const destination = (
-    event: PointerEvent,
-    g: ReturnType<typeof geometry>,
-  ): { index: number; tracks: readonly CellRect[] } | null => {
-    const drag = gesture!;
-    if (
-      event.clientX < g.clip.left ||
-      event.clientX > g.clip.right ||
-      event.clientY < g.clip.top ||
-      event.clientY > g.clip.bottom
-    )
-      return null;
-    const tracks = drag.axis === "row" ? g.rows : g.columns;
-    const x =
-      drag.axis === "row" && event.clientX >= g.table.left - g.em * 0.35
-        ? Math.max(g.table.left, event.clientX)
-        : event.clientX;
-    const y =
-      drag.axis === "column" && event.clientY >= g.table.top - g.em * 0.35
-        ? Math.max(g.table.top, event.clientY)
-        : event.clientY;
-    const index = tableEdgeDestination(
-      tracks,
-      drag.axis,
-      drag.first,
-      drag.last,
-      x,
-      y,
+  const destination = (event: PointerEvent, g: ReturnType<typeof geometry>) => {
+    const { axis, first, last } = gesture!;
+    return tableEdgeDestination(
+      g.table, g.clip, axis === "row" ? g.rows : g.columns,
+      axis, first, last, event.clientX, event.clientY, g.em,
     );
-    return index === null ? null : { index, tracks };
   };
   const down = (event: PointerEvent) =>
     guard(() => {
@@ -227,13 +192,13 @@ export function createTableEdgeDrag(
         ? edge.axis === "row"
           ? bounds.top
           : bounds.left
-        : edge.index;
+        : edge.first;
       const last = bounds
         ? edge.axis === "row"
           ? bounds.bottom
           : bounds.right
-        : edge.index;
-      const selected = edge.index >= first && edge.index <= last;
+        : edge.first;
+      const selected = edge.first >= first && edge.first <= last;
       const preview = document.createElement("div"),
         marker = document.createElement("div");
       preview.dataset.tableDragPreview = "";
@@ -255,16 +220,16 @@ export function createTableEdgeDrag(
         .forEach((element: HTMLElement) =>
           element.setAttribute("contenteditable", "false"),
         );
-      const from = selected ? first : edge.index,
-        to = selected ? last : edge.index;
+      const from = selected ? first : edge.first,
+        to = selected ? last : edge.first;
       const rows = edge.axis === "row" ? g.rows.slice(from, to + 1) : g.rows;
       const columns =
         edge.axis === "column" ? g.columns.slice(from, to + 1) : g.columns;
       const box = {
-        left: columns[0].left,
-        top: rows[0].top,
-        right: columns.at(-1)!.right,
-        bottom: rows.at(-1)!.bottom,
+        left: columns[0].start,
+        top: rows[0].start,
+        right: columns.at(-1)!.end,
+        bottom: rows.at(-1)!.end,
       };
       const width = box.right - box.left;
       const scale = overlayScale();
@@ -286,7 +251,7 @@ export function createTableEdgeDrag(
       const columnGroup = document.createElement("colgroup");
       for (const column of columns) {
         const col = document.createElement("col");
-        col.style.width = `${((column.right - column.left) / width) * 100}%`;
+        col.style.width = `${((column.end - column.start) / width) * 100}%`;
         columnGroup.append(col);
       }
       clone.prepend(columnGroup);
@@ -302,7 +267,7 @@ export function createTableEdgeDrag(
           row.parentElement!.tagName === "THEAD"
             ? window.getComputedStyle(table.tHead!)!.backgroundColor
             : backgroundColor;
-        row.style.height = `${(track.bottom - track.top) / scale}px`;
+        row.style.height = `${(track.end - track.start) / scale}px`;
         if (edge.axis === "column")
           [...row.cells].forEach((cell, column) => {
             if (column < from || column > to) cell.remove();
@@ -372,27 +337,19 @@ export function createTableEdgeDrag(
         ) > 3;
       const g = geometry();
       const drop = destination(event, g);
-      drag.marker.hidden = !drop || drop.index === drag.first;
+      drag.marker.hidden = !drop;
       if (drop) {
-        const gap =
-          drop.index <= drag.first
-            ? drop.index
-            : drop.index + drag.last - drag.first + 1;
-        const first = drop.tracks[0],
-          last = drop.tracks.at(-1)!;
-        const coordinate =
-          gap === drop.tracks.length
-            ? drag.axis === "row"
-              ? last.bottom
-              : last.right
-            : drag.axis === "row"
-              ? drop.tracks[gap].top
-              : drop.tracks[gap].left;
+        const row = drag.axis === "row";
+        const left = Math.max(g.table.left, g.clip.left);
+        const top = Math.max(g.table.top, g.clip.top);
+        const right = Math.min(g.table.right, g.clip.right);
+        const bottom = Math.min(g.table.bottom, g.clip.bottom);
+        const scale = overlayScale();
         Object.assign(drag.marker.style, {
-          left: `${drag.axis === "row" ? first.left : coordinate}px`,
-          top: `${drag.axis === "row" ? coordinate : first.top}px`,
-          width: `${drag.axis === "row" ? first.right - first.left : 2}px`,
-          height: `${drag.axis === "row" ? 2 : g.table.bottom - first.top}px`,
+          left: `${(row ? left : drop.coordinate) / scale}px`,
+          top: `${(row ? drop.coordinate : top) / scale}px`,
+          width: `${(row ? right - left : 2) / scale}px`,
+          height: `${(row ? 2 : bottom - top) / scale}px`,
           background: "Highlight",
         });
       }
@@ -423,14 +380,14 @@ export function createTableEdgeDrag(
         onBorderClick(drag.origin.x, drag.origin.y);
         return;
       }
-      if (!drop || drop.index === drag.first) return;
+      if (!drop) return;
       if (
         runTableAction(view, drag.owner, {
           kind: "reorder",
           axis: drag.axis,
           first: drag.first,
           last: drag.last,
-          destination: drop.index,
+          destination: drop.destination,
         })
       )
         onComplete();
