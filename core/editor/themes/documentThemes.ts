@@ -280,7 +280,7 @@ function headingRules(scope: string, theme: DocumentTheme): string {
         : "";
       return `
         ${scope} .cm-line.paraflow-heading-${level}, ${scope} article h${level} {
-          font-size: calc(${size} * var(--paraflow-heading-scale, 1));
+          font-size: ${size};
           font-family: var(--paraflow-custom-font-family, ${theme.headingFont ?? "var(--paraflow-font-family)"});
           font-weight: ${theme.headingWeights?.[index] ?? 700};
           line-height: ${theme.headingLines?.[index] ?? "1.4"};

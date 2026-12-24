@@ -243,6 +243,10 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
         result = {scheme: document.documentElement.dataset.paraflowColorScheme, palette,
           theme:document.body.dataset.contentTheme, font:getComputedStyle(cm).fontSize, wrap:document.body.dataset.wrapCells,
           zoom: Number(rootStyle.getPropertyValue('--paraflow-editor-zoom')),
+          headings: [1, 2].map(level => {
+            const heading = editor.querySelector(`.paraflow-mode-surface:not([hidden]) :is(.cm-line.paraflow-heading-${level}, article h${level})`);
+            return heading && parseFloat(getComputedStyle(heading).fontSize);
+          }),
           active:!!content.querySelector('.cm-activeLine'), numbers:!!cm.querySelector('.cm-lineNumbers'),
           marker: document.body.dataset.marker, selection:binding.viewState().selection, length:source().length,
           memory:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};

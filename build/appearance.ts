@@ -48,7 +48,6 @@ export function configureAppearance(id: string, settings: Record<string, unknown
   const zoom = settings['appearance.editorZoom'];
   const scale = typeof zoom === 'number' && Number.isInteger(zoom) && zoom >= 80 && zoom <= 120 ? zoom / 100 : 1;
   root.style.setProperty('--paraflow-editor-zoom', String(scale));
-  root.style.setProperty('--paraflow-heading-scale', String(scale));
   const flags = document.body.dataset;
   flags.marker = String(settings['lists.markerStyle'] ?? 'layered');
   flags.spacing = String(settings['editing.paragraphSpacing'] != null);

@@ -150,16 +150,16 @@ body.vscode-high-contrast-light .paraflow-reading ::selection { background: var(
 
 /* The installed Typora Pixyll uses its 14px application rem base, independent of its 18–20px prose. */
 :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] { --paraflow-font-size: 15.75px; --paraflow-document-line-height: 1.5; }
-:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h1, .cm-line.paraflow-heading-1) { font-size: 39.578px; line-height: 1.2; }
-:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h2, .cm-line.paraflow-heading-2) { font-size: 27.986px; line-height: 1.2; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h1, .cm-line.paraflow-heading-1) { font-size: calc(39.578px * var(--paraflow-editor-zoom, 1)); line-height: 1.2; }
+:root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h2, .cm-line.paraflow-heading-2) { font-size: calc(27.986px * var(--paraflow-editor-zoom, 1)); line-height: 1.2; }
 @media (min-width: 768px) {
   :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] { --paraflow-font-size: 17.5px; --paraflow-document-line-height: 1.8; }
-  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h1, .cm-line.paraflow-heading-1) { font-size: 45.5px; }
-  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h2, .cm-line.paraflow-heading-2) { font-size: 32.172px; }
+  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h1, .cm-line.paraflow-heading-1) { font-size: calc(45.5px * var(--paraflow-editor-zoom, 1)); }
+  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h2, .cm-line.paraflow-heading-2) { font-size: calc(32.172px * var(--paraflow-editor-zoom, 1)); }
 }
 @media (min-width: 1024px) {
-  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h1, .cm-line.paraflow-heading-1) { font-size: 62.972px; }
-  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h2, .cm-line.paraflow-heading-2) { font-size: 32.06px; }
+  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h1, .cm-line.paraflow-heading-1) { font-size: calc(62.972px * var(--paraflow-editor-zoom, 1)); }
+  :root[data-paraflow-color-scheme][data-paraflow-theme="pixyll"] :is(article h2, .cm-line.paraflow-heading-2) { font-size: calc(32.06px * var(--paraflow-editor-zoom, 1)); }
 }
 
 /* The Webview host supplies generic code colors; content must own its palette. */

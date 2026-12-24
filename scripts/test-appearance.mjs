@@ -101,7 +101,6 @@ for(const source of ['![alt](image.png)\n\nAfter','Before\n\n![alt](image.png)',
  }
  core.configureAppearance('github',{ 'appearance.editorZoom':120, 'editing.bodyTabMode':'tab-stops', 'editing.bodyTabSize':4, 'source.tabSize':1 });
  assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-editor-zoom'),'1.2');
- assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-heading-scale'),'1.2');
  assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-body-tab-display'),'inline');
  assert.equal(w.document.documentElement.style.getPropertyValue('--paraflow-body-tab-size'),'4');
  binding.setMode('source');

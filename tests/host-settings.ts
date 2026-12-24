@@ -56,7 +56,7 @@ async function testVirtualEditors(api: any, root: vscode.Uri, wait: (f:()=>boole
 
 export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: (f:()=>boolean|Promise<boolean>, label:string)=>Promise<void>) {
   const uri = vscode.Uri.joinPath(root,'settings.md'), key = uri.toString();
-  const source = 'Test text\n\n- item\n';
+  const source = 'Test text\n\n# Heading\n\n## Subheading\n\n- item\n';
   await vscode.workspace.fs.writeFile(uri, Buffer.from(source));
   const doc = await vscode.workspace.openTextDocument(uri);
   await vscode.commands.executeCommand('vscode.openWith',uri,'paraflow.editor');
@@ -127,6 +127,20 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
           return current.theme === id && current.scheme === expected;
         }, id + ' follows ' + host);
         await checkSelection('projected', expected);
+      }
+      if (id === 'github' || id === 'pixyll') {
+        // Exercise em-based headings and Pixyll's fixed pixel overrides.
+        const base = (await read()).headings;
+        const zoom = id === 'github' ? 120 : 80;
+        await set('appearance.editorZoom', zoom);
+        await wait(async () => (await read()).zoom === zoom / 100, id + ' zoom');
+        const sizes = (await read()).headings;
+        for (const i of [0, 1]) {
+          assert.ok(base[i] > 0 && Math.abs(sizes[i] - base[i] * zoom / 100) < 0.05,
+            `${id} h${i+1} must scale once, got ${base[i]} → ${sizes[i]} at ${zoom}%`);
+        }
+        await set('appearance.editorZoom');
+        await wait(async () => (await read()).zoom === 1, id + ' zoom reset');
       }
     }
     console.log('THEME FOLLOW PASS: GitHub, Newsprint, Pixyll and Whitey, including mixed host and content selection colors.');
