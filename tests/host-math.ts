@@ -165,6 +165,7 @@ export async function testMath(api: any, root: vscode.Uri, waitFor: WaitFor) {
     'AfterTable',
     '$$\nx^2\\label{power}\n$$',
     'After $\\ref{power}$',
+    '$$\n\\begin{equation} x = 1 \\end{equation}\n$$',
   ].join('\n\n');
   await writeFile(uri.fsPath, source, { flag: 'wx' });
   const config = vscode.workspace.getConfiguration('paraflow', uri);
@@ -184,7 +185,8 @@ export async function testMath(api: any, root: vscode.Uri, waitFor: WaitFor) {
     console.log('MATH VIEW', JSON.stringify(info));
     assert.equal(info.errors, 0);
     assert.equal(info.bold, 2, 'document macro applies to prose and table');
-    assert.equal(info.numbers, 1);
+    assert.equal(info.numbers, 2);
+    assert.equal(info.mathOverflow, false, 'short numbered equations fit without horizontal scrollbars');
     assert.deepEqual(info.references, ['(1)', '1']);
     assert.ok(info.color);
     return info.color;

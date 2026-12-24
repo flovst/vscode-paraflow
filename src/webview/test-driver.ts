@@ -51,6 +51,8 @@ async function measureMath(editor: HTMLElement, binding: EditorBinding, focus?: 
     theme: document.body.dataset.contentTheme,
     color: vector && getComputedStyle(vector).color,
     numbers: surface.querySelectorAll('.eqn-num').length,
+    mathOverflow: [...surface.querySelectorAll<HTMLElement>('.paraflow-math-render, .katex-display')]
+      .some(el => getComputedStyle(el).overflowX === 'auto' && el.scrollWidth > el.clientWidth),
     references: [...surface.querySelectorAll('.katex-mathml mtext')].map(node => node.textContent),
     bold: surface.querySelectorAll('mi[mathvariant="bold"]').length,
     workspace: cells()[2].querySelector('mi')?.textContent,

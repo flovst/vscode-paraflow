@@ -239,7 +239,12 @@ blockquote {
 .paraflow-math-render > .katex-display > .katex { font-size: ${MATH_RENDER_STYLE.displaySize}; }
 .paraflow-math-error-source { white-space: pre-wrap; }
 .paraflow-math-error-token { color: ${MATH_RENDER_STYLE.errorColor}; }
-div.paraflow-math-render { padding-inline: ${MATH_RENDER_STYLE.displayInlinePadding}; }
+/* As in Live Preview, scroll the padded block so KaTeX's tag spacer fits. */
+div.paraflow-math-render {
+  padding-inline: ${MATH_RENDER_STYLE.displayInlinePadding};
+  overflow-x: auto;
+  overflow-y: hidden;
+}
 :is(div.paraflow-math-render, .paraflow-mermaid-preview) + :is(div.paraflow-math-render, .paraflow-mermaid-preview) {
   margin-block-start: var(--paraflow-paragraph-gap);
 }
@@ -249,12 +254,7 @@ div.paraflow-math-render + div.paraflow-math-render {
 article > .paraflow-mermaid-preview + div.paraflow-math-render {
   margin-block-start: ${MATH_RENDER_STYLE.afterMermaidGap};
 }
-.paraflow-math-render > .katex-display {
-  max-width: 100%;
-  margin: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
+.paraflow-math-render > .katex-display { max-width: 100%; margin: 0; }
 [data-md-disabled="true"] { color: GrayText; text-decoration: line-through; }
 a[data-md-target] { color: var(--paraflow-source-link, LinkText); text-decoration: underline; text-underline-offset: 2px; }
 a[data-md-target]:hover { cursor: pointer; text-decoration-thickness: 2px; }
