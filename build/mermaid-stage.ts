@@ -22,7 +22,8 @@ export const render: MermaidPreviewRenderer = async (source, dark) => {
       htmlLabels: false, theme: dark ? 'dark' : 'neutral', fontFamily: 'system-ui, sans-serif',
       // The neo look injects filter rules in an SVG stylesheet.
       themeVariables: { dropShadow: 'none' },
-      flowchart: { minNodeWidth: 0, padding: 10 },
+      // Classic uses 8-unit arrows. Dagre keeps incoming edges apart at shared targets.
+      flowchart: { look: 'classic', layout: 'dagre', minNodeWidth: 0, wrappingWidth: 200 },
       secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges',
         'suppressErrorRendering', 'htmlLabels', 'theme', 'themeCSS', 'flowchart'],
     });

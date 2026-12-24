@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 export async function testMermaid(api: any, root: vscode.Uri, waitFor: (f: () => boolean | Promise<boolean>, name: string) => Promise<void>) {
   const file = vscode.Uri.joinPath(root, 'Diagrams.md'), key = file.toString();
   const fence = String.fromCharCode(96).repeat(3);
-  const code = 'flowchart LR\n  A[起点] --> B[终点]';
+  const code = 'flowchart LR\n  A[Markdown source] --> B[Live Preview]\n  A --> D[终点]\n  C[起点] --> B\n  C --> D';
   const original = ['# Diagrams', '', fence + 'mermaid', code, fence, '', 'After'].join('\n');
   const mounted = () => api.editorStatus().find((s: any) => s.uri === key && s.mounted);
   const edit = async (action: object) => JSON.parse(await api.testDocument(key, action));
@@ -35,6 +35,14 @@ export async function testMermaid(api: any, root: vscode.Uri, waitFor: (f: () =>
     } catch (error) { console.log('MERMAID LAST', last, mounted()); throw error; }
     const info = await diagram();
     assert.equal(info.shadow, false, 'generated SVG including embedded CSS has no shadow: '+label);
+    assert.equal(info.arrows.length, 4);
+    for (const [i, arrow] of info.arrows.entries()) {
+      assert.deepEqual([arrow.width, arrow.height], [8, 8], 'compact flowchart arrowheads');
+      for (const other of info.arrows.slice(0, i)) {
+        assert.ok(Math.hypot(arrow.x - other.x, arrow.y - other.y) > arrow.height,
+          'two arrows entering the same node have separate endpoints');
+      }
+    }
     assert.equal(info.inline, 0);
     assert.equal(info.frames, 1);
     return info;

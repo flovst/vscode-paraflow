@@ -187,11 +187,19 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
         if (m.ui.diagram === 'click') scope.querySelector<HTMLButtonElement>('.paraflow-mermaid-live')?.click();
         const image = scope.querySelector<HTMLImageElement>('.paraflow-mermaid-preview img');
         const svg = image && decodeURIComponent(image.src.slice(image.src.indexOf(',') + 1));
+        const drawing = svg ? new DOMParser().parseFromString(svg, 'image/svg+xml') : undefined;
+        // Only measure markers referenced by edges. Mermaid also emits unused marker sizes.
+        const arrows = Array.from(drawing?.querySelectorAll<SVGPathElement>('path[marker-end]') ?? [], edge => {
+          const id = edge.getAttribute('marker-end')!.match(/#([^)]+)/)?.[1];
+          const marker = id && drawing?.getElementById(id);
+          const { x, y } = edge.getPointAtLength(edge.getTotalLength());
+          return { x, y, width: Number(marker && marker.getAttribute('markerWidth')), height: Number(marker && marker.getAttribute('markerHeight')) };
+        });
         result = {
           frames: document.querySelectorAll('iframe').length, loadError: document.body.dataset.mermaidError,
           theme: document.body.dataset.contentTheme,
           image: image && [image.naturalWidth, image.naturalHeight],
-          labels: svg && new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement.textContent?.slice(-480),
+          labels: drawing?.documentElement.textContent?.slice(-480), arrows,
           shadow: svg && /filter\s*(?::|=)\s*["']?\s*(?:drop-shadow\(|url\([^)]*shadow)/i.test(svg),
           diagram: svg?.match(/paraflow-diagram-\d+/)?.[0],
           inline: scope.querySelectorAll('svg[id^=paraflow-diagram-]').length,
