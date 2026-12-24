@@ -22,7 +22,7 @@ async function mount(source) {
   select(at){view.dispatch({selection:{anchor:at}});view.focus()},
   type(value){const at=view.state.selection.main.head;view.dispatch({changes:{from:at,insert:value},selection:{anchor:at+value.length},userEvent:'input.type'})}};
 }
-function key(target,key,options={}) {target.dispatchEvent(new w.KeyboardEvent('keydown',{key,keyCode:({Enter:13,Backspace:8,ArrowRight:39,ArrowLeft:37,ArrowDown:40})[key]??0,bubbles:true,cancelable:true,...options}));}
+function key(target,key,options={}) {target.dispatchEvent(new w.KeyboardEvent('keydown',{key,keyCode:({Enter:13,Backspace:8,ArrowRight:39,ArrowLeft:37,ArrowDown:40,ArrowUp:38,PageUp:33,Home:36,End:35,a:65})[key]??0,bubbles:true,cancelable:true,...options}));}
 function composition(target,phase,data='') {const event=new w.Event(phase,{bubbles:true});Object.defineProperty(event,'data',{value:data});target.dispatchEvent(event);}
 const tail=()=>w.document.querySelector('.paraflow-document-tail-input');
 const input=(target,text)=>target.dispatchEvent(new w.InputEvent('beforeinput',{inputType:'insertText',data:text,bubbles:true,cancelable:true}));
@@ -46,6 +46,21 @@ for (const body of ['EndNeedle','# Heading','- last','> Quote','[本地链接测
   }
   t.select(original.length);key(t.view.contentDOM,'ArrowRight');
   assert.ok(w.document.activeElement === tail(),'navigation focuses tail owner');
+  if (body === 'EndNeedle') {
+    for (const [name, shiftKey, anchor, head] of [
+      ['Home', false, 0, 0], ['Home', true, original.length, 0],
+      ['a', false, 0, original.length], ['ArrowLeft', true, original.length, 0],
+      ['ArrowUp', false, 0, 0], ['PageUp', false, 0, 0],
+    ]) {
+      key(tail(), name, { ctrlKey: name !== 'PageUp', shiftKey });
+      const range=t.view.state.selection.main;
+      assert.deepEqual([range.anchor,range.head],[anchor,head], name+' navigates the document');
+      assert.ok(w.document.activeElement===t.view.contentDOM);
+      if(shiftKey) key(t.view.contentDOM,'ArrowRight');
+      else key(t.view.contentDOM,'End',{ctrlKey:true});
+      assert.ok(w.document.activeElement===tail(),'return to the virtual endpoint');
+    }
+  }
   for(let i=0;i<3;i++) key(tail(),'ArrowDown');
   assert.equal(t.text(),original,'navigation does not create source lines');
   if (body.startsWith('[')) {

@@ -108,12 +108,26 @@ export async function testDocumentTail(api: any, root: vscode.Uri, waitFor: (f: 
   await replace(source);
   // Exercise real layout and scrolling in the same host, without another large fixture.
   const sample='## 标题\n\n> 正文\n>\n> - 第一项\n> - 第二项';
-  const long=sample+'\n\n'+('**粗体** 和 [链接](file.md) 以及 *强调*、[[笔记]]\n\n'.repeat(64));
+  const prose='**粗体** 和 [链接](file.md) 以及 *强调*、[[笔记]]\n\n'.repeat(64);
+  // The last table grows when its wrapped rows first enter the viewport.
+  const long=sample+'\n\n'+prose+'| A | B |\n|---|---|\n'+('| 行 | '+'观察正文换行。'.repeat(24)+' |\n').repeat(16)+'\nEndNeedle\n';
   await replace(long);
   await action({position:0});
   const v=doc.version;
-  assert.ok((await action({scrollFraction:1})).scroll.top>0,'actually moved to the end');
-  assert.ok((await action({scrollFraction:0})).scroll.strong>0,'inline styles still render after scroll');
+  const endVisible=(end:any)=>{
+    const input=end.rows.find((row:any)=>row.cls==='paraflow-document-tail-input');
+    return end.focus?.includes('document-tail-input') && input &&
+      input.top>=end.viewport.top-1 && input.top+input.height<=end.viewport.bottom+1;
+  };
+  for (const sourceWidth of [420,220,0]) {
+    const end=await action({key:'End',ctrl:true});
+    assert.ok(endVisible(end),'Ctrl+End reveals the virtual input');
+    // CM measures resize asynchronously. Observe that result without repeating the key or scroll.
+    await action({sourceWidth});
+    await waitFor(async()=>endVisible(await action()),'tail visible after reflow at '+(sourceWidth || 'host width'));
+    const {scroll}=await action({scrollFraction:0});
+    assert.ok(scroll.strong>0,'scroll back to styled text without moving the caret');
+  }
   assert.equal(doc.version,v);
   await replace(sample);
   await action({position:sample.indexOf('\n')});

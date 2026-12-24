@@ -1,4 +1,4 @@
-import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, WidgetType, runScopeHandlers } from "@codemirror/view";
 import { StateEffect, StateField, type EditorState } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
 import { documentText } from "../../../markdown/documentText";
@@ -19,7 +19,8 @@ const active = StateField.define<TailOwner>({ create: () => null, update(value, 
   if (tr.selection) {
     const range = tr.newSelection.main;
     if (range.anchor !== tr.newDoc.length) return null;
-    if (value === "caret" && !range.empty || value === "anchor" && range.empty) return null;
+    if (value === "caret" && !range.empty) return tr.isUserEvent("select") ? "anchor" : null;
+    if (value === "anchor" && range.empty) return null;
   }
   return value;
 }});
@@ -66,13 +67,25 @@ class Tail extends WidgetType {
     input.addEventListener("paste", event => { consume(event); if (!composing) commit(event.clipboardData?.getData("text/plain") ?? "", "input.paste"); });
     input.addEventListener("keydown", event => {
       if (composing || event.isComposing || event.keyCode === 229) return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.altKey) return;
+      // The virtual input has no text to navigate. Use the same document
+      // commands as the main editor without forwarding editing shortcuts.
+      const mod = event.ctrlKey || event.metaKey;
+      const documentKey = mod
+        ? ["Home", "ArrowLeft", "ArrowUp"].includes(event.key) || (!event.shiftKey && event.key.toLowerCase() === "a")
+        : event.key === "PageUp";
+      if (documentKey && runScopeHandlers(view, event, "editor")) {
+        consume(event);
+        view.focus();
+        return;
+      }
+      if (mod && event.key !== "ArrowUp") return;
       if (event.shiftKey && !["ArrowUp","ArrowLeft","ArrowDown","ArrowRight","Home","End"].includes(event.key)) return;
       if (["ArrowUp","ArrowLeft","Backspace","Escape","Home"].includes(event.key)) {
         consume(event); const tail = documentTail(view.state); if (!tail) return;
-        const head = event.shiftKey && event.key === "ArrowUp" ? view.state.doc.lineAt(tail.end).from
+        const head = (mod || event.shiftKey) && event.key === "ArrowUp" ? view.state.doc.lineAt(tail.end).from
           : event.shiftKey && event.key === "ArrowLeft" && !tail.count ? view.moveByChar(view.state.selection.main, false).head : tail.end;
-        view.dispatch({selection: {anchor: event.shiftKey ? tail.length : head, head}, effects: activate.of(event.shiftKey && head !== tail.length ? "anchor" : null), userEvent: "select.fromTail"}); view.focus();
+        view.dispatch({selection: {anchor: event.shiftKey ? tail.length : head, head}, effects: activate.of(event.shiftKey && head !== tail.length ? "anchor" : null), userEvent: "select.fromTail", scrollIntoView: true}); view.focus();
       } else if (["ArrowDown","ArrowRight","Delete","End"].includes(event.key)) consume(event);
       else if (event.key === "Enter") { consume(event); commit("", "input.type", true); }
     });
@@ -143,9 +156,23 @@ function draw(state: import("@codemirror/state").EditorState) {
 const presentation = StateField.define({create:draw,update(value,tr){return tr.docChanged || tr.selection || tr.reconfigured || tableExit(tr.startState)!==tableExit(tr.state) || tr.effects.some(effect=>effect.is(activate)) ? draw(tr.state) : value;},provide:f=>EditorView.decorations.from(f)});
 export function createDocumentTailExtension() {
   return [active, presentation, ViewPlugin.define(view => {
+    const { scrollDOM } = view;
+    let endScroll: number | undefined;
+    const revealEnd = () => {
+      scrollDOM.scrollTop = scrollDOM.scrollHeight;
+      endScroll = scrollDOM.scrollTop;
+    };
+    const scrolled = () => {
+      if (endScroll === undefined) return;
+      const { scrollTop, clientHeight, scrollHeight } = scrollDOM;
+      endScroll = scrollTop + clientHeight >= scrollHeight - 1 ? scrollTop : undefined;
+    };
     const key = (event: KeyboardEvent) => {
-      if (event.target === view.contentDOM && !event.shiftKey && !event.altKey && !event.isComposing && (event.ctrlKey || event.metaKey) && event.key === "End") {
-        if (enterDocumentTail(view)) { event.preventDefault(); event.stopImmediatePropagation(); }
+      if (!event.shiftKey && !event.altKey && !event.isComposing && (event.ctrlKey || event.metaKey) && event.key === "End") {
+        if (event.target === owners.get(view) || (event.target === view.contentDOM && enterDocumentTail(view))) {
+          revealEnd();
+          event.preventDefault(); event.stopImmediatePropagation();
+        }
         return;
       }
       if (event.target !== view.contentDOM || event.defaultPrevented || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || view.composing) return;
@@ -180,9 +207,18 @@ export function createDocumentTailExtension() {
       view.dispatch({...view.state.replaceSelection(event.data), userEvent:"input.type", scrollIntoView:true});
     };
     view.contentDOM.addEventListener("beforeinput", replace, true);
+    scrollDOM.addEventListener("scroll", scrolled);
     view.dom.addEventListener("keydown",key,true); view.contentDOM.addEventListener("mousedown",pointer);
     return {
       update(update) {
+        // A late image or a wrapped table can move the end after the keydown.
+        if (update.selectionSet || update.docChanged) endScroll = undefined;
+        if (endScroll !== undefined && update.heightChanged) queueMicrotask(() => {
+          if (endScroll === undefined || view.dom.ownerDocument.activeElement !== owners.get(view)) return;
+          // A user scroll can precede its scroll event. A layout shrink can also clamp scrollTop.
+          if (scrollDOM.scrollTop < endScroll) scrolled();
+          else revealEnd();
+        });
         // A selection filter can route a key past the last preview. Its
         // virtual input becomes focusable only after the DOM update.
         if (update.selectionSet && update.state.field(active) === "caret")
@@ -192,6 +228,7 @@ export function createDocumentTailExtension() {
       },
       destroy() {
         view.contentDOM.removeEventListener("beforeinput",replace,true);
+        scrollDOM.removeEventListener("scroll", scrolled);
         view.dom.removeEventListener("keydown",key,true);
         view.contentDOM.removeEventListener("mousedown",pointer);
         owners.delete(view);

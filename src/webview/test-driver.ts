@@ -82,7 +82,7 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
   async function run(m: any, binding?: EditorBinding) {
     if (!binding) throw Error('Editor not mounted');
     if (m.ui) {
-      if (m.ui.sourceLayout && m.ui.sourceWidth !== undefined) {
+      if (m.ui.sourceWidth !== undefined) {
         const cm = editor.querySelector<HTMLElement>('.cm-editor')!;
         const content = cm.querySelector<HTMLElement>('.cm-content')!;
         cm.style.width = m.ui.sourceWidth ? m.ui.sourceWidth + 'px' : '';
@@ -313,7 +313,7 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
           }
           target.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,button:0,pointerId:1,bubbles:true,cancelable:true}));
         }
-        if (m.ui.key) document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: m.ui.key, shiftKey:!!m.ui.shift, keyCode: ({Enter:13,Tab:9,Backspace:8,Home:36,End:35,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40} as Record<string,number>)[m.ui.key], bubbles:true, cancelable:true }));
+        if (m.ui.key) document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: m.ui.key, ctrlKey:!!m.ui.ctrl, shiftKey:!!m.ui.shift, keyCode: ({Enter:13,Tab:9,Backspace:8,Home:36,End:35,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40} as Record<string,number>)[m.ui.key], bubbles:true, cancelable:true }));
         if (m.ui.input !== undefined) {
           if (document.activeElement?.matches('.paraflow-document-tail-input, .paraflow-table-cell-input, .paraflow-table-cell-content')) document.activeElement.dispatchEvent(new InputEvent('beforeinput',{inputType:'insertText',data:m.ui.input,bubbles:true,cancelable:true}));
           else if (document.activeElement?.dispatchEvent(new InputEvent('beforeinput',{inputType:'insertText',data:m.ui.input,bubbles:true,cancelable:true})))
@@ -353,6 +353,7 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
           })(),
           cursors:[...editor.querySelectorAll('.cm-cursor')].filter(el=>el.closest('.cm-focused')&&getComputedStyle(el).visibility!=='hidden').map(el=>({height:el.getBoundingClientRect().height,top:el.getBoundingClientRect().top})),
           nativeCaret:(()=>{const s=document.getSelection();if(!s?.isCollapsed||!s.rangeCount)return null;const r=s.getRangeAt(0).getBoundingClientRect();return {height:r.height,top:r.top};})(),
+          viewport: scroller?.getBoundingClientRect(),
           tail: editor.querySelectorAll('.paraflow-document-tail-input').length,
           rows:[...editor.querySelectorAll('.cm-content > *, .paraflow-document-tail-input')].filter(el=>(el as HTMLElement).offsetHeight>0).map(el=>({text:el.textContent,cls:el.className,top:el.getBoundingClientRect().top,height:el.getBoundingClientRect().height})),
           tables:[...editor.querySelectorAll('.paraflow-reading table, .paraflow-table-block table, .paraflow-html-table table')].filter(table => (table as HTMLElement).offsetHeight > 0).map(table => ({

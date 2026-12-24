@@ -32,7 +32,7 @@ export function activate(context: vscode.ExtensionContext) {
     },
     testEdit: (uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false) => provider.testEdit(uri, insert, panelIndex, deferUntilFlush),
     testSourceLayout: (uri: string, position?: number, sourceWidth?: number) => provider.testEdit(uri, undefined, 0, false, undefined, false, { sourceLayout: true, position, sourceWidth }),
-    testDocument: (uri: string, action?: { position?: number; key?: string; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean; statusMenu?: { action: string; item?: string } }) => provider.testEdit(uri, undefined, 0, false, undefined, false, { documentLayout: true, ...action }),
+    testDocument: (uri: string, action?: { position?: number; sourceWidth?: number; key?: string; ctrl?: boolean; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean; statusMenu?: { action: string; item?: string } }) => provider.testEdit(uri, undefined, 0, false, undefined, false, { documentLayout: true, ...action }),
     testCompare: (uri: string) => provider.testEdit(uri, undefined, 0, false, undefined, true),
     testInput: (uri: string, phase: string, text: string) => provider.testEdit(uri, undefined, 0, false, { phase, text }),
     testInputFiles: (uri: string) => new InputRecoveryFiles(context.storageUri ?? context.globalStorageUri, vscode.Uri.parse(uri)).list(),
@@ -88,7 +88,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       }, error => finish(String(error)));
     });
   }
-  async testEdit(uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false, composition?: { phase: string; text: string }, compare = false, ui?: { sourceLayout?: boolean; sourceWidth?: number; position?: number; documentLayout?: boolean; key?: string; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean; statusMenu?: { action: string; item?: string } }): Promise<string> {
+  async testEdit(uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false, composition?: { phase: string; text: string }, compare = false, ui?: { sourceLayout?: boolean; sourceWidth?: number; position?: number; documentLayout?: boolean; key?: string; ctrl?: boolean; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean; statusMenu?: { action: string; item?: string } }): Promise<string> {
     if (this.context.extensionMode !== vscode.ExtensionMode.Test) throw Error('Test mode required');
     const panel = [...this.status].filter(([, state]) => state.uri === uri)[panelIndex]?.[0];
     if (!panel) throw Error('No LP panel');
