@@ -2,6 +2,7 @@ import { readSettings } from './settings';
 import { ThemeManager } from './theme-manager';
 import { MathPreambles } from './math-preamble';
 import { openMarkdown } from './external';
+import { ExternalEditors } from './remote-external';
 import { ModeStatus } from './mode-status';
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
@@ -13,7 +14,8 @@ import { hostCommands, isHostCommand, validateEdit, type ClientMessage, type Sna
 import { documentSource } from './document-source';
 import { WorkspaceWiki } from './wiki';
 import { isAttachmentRequest } from '../shared/attachments';
-import { saveAttachments } from './attachments';
+import { attach, watchAttachmentMoves } from './attachment-host';
+import { posix } from 'node:path';
 import { contextActions, type ContextCommand } from '../shared/context';
 
 export const viewType = 'paraflow.editor';
@@ -32,7 +34,7 @@ export function activate(context: vscode.ExtensionContext) {
     },
     testEdit: (uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false) => provider.testEdit(uri, insert, panelIndex, deferUntilFlush),
     testSourceLayout: (uri: string, position?: number, sourceWidth?: number) => provider.testEdit(uri, undefined, 0, false, undefined, false, { sourceLayout: true, position, sourceWidth }),
-    testDocument: (uri: string, action?: { position?: number; sourceWidth?: number; key?: string; ctrl?: boolean; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean; statusMenu?: { action: string; item?: string } }) => provider.testEdit(uri, undefined, 0, false, undefined, false, { documentLayout: true, ...action }),
+    testDocument: (uri: string, action?: { position?: number; sourceWidth?: number; key?: string; ctrl?: boolean; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean | 'row' | 'column'; statusMenu?: { action: string; item?: string } }) => provider.testEdit(uri, undefined, 0, false, undefined, false, { documentLayout: true, ...action }),
     testCompare: (uri: string) => provider.testEdit(uri, undefined, 0, false, undefined, true),
     testInput: (uri: string, phase: string, text: string) => provider.testEdit(uri, undefined, 0, false, { phase, text }),
     testInputFiles: (uri: string) => new InputRecoveryFiles(context.storageUri ?? context.globalStorageUri, vscode.Uri.parse(uri)).list(),
@@ -43,6 +45,7 @@ export function activate(context: vscode.ExtensionContext) {
 class ParaFlowProvider implements vscode.CustomTextEditorProvider {
   readonly status = new Map<vscode.WebviewPanel, { uri: string; mounted: boolean; errors: string[]; pendingFragment: string }>();
   readonly modes: ModeStatus;
+  private readonly external: ExternalEditors;
   readonly wiki = new WorkspaceWiki();
   private readonly preambles: MathPreambles;
   private readonly themes: ThemeManager;
@@ -65,7 +68,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       await Promise.all(views.map(([p]) => this.flushPanel(p)));
       await this.queues.get(document.uri.toString());
       if (!this.status.has(panel)) throw Error('Editor closed.');
-    }, open, choose);
+    }, open, choose, this.external);
   }
   private async flushPanel(panel: vscode.WebviewPanel, manualSave?: vscode.TextDocument): Promise<void> {
     // A newer save supersedes any previous uncompleted manual save for this view.
@@ -88,7 +91,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       }, error => finish(String(error)));
     });
   }
-  async testEdit(uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false, composition?: { phase: string; text: string }, compare = false, ui?: { sourceLayout?: boolean; sourceWidth?: number; position?: number; documentLayout?: boolean; key?: string; ctrl?: boolean; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean; statusMenu?: { action: string; item?: string } }): Promise<string> {
+  async testEdit(uri: string, insert?: string, panelIndex = 0, deferUntilFlush: boolean | number = false, composition?: { phase: string; text: string }, compare = false, ui?: { sourceLayout?: boolean; sourceWidth?: number; position?: number; documentLayout?: boolean; key?: string; ctrl?: boolean; input?: string; tail?: boolean; selectionEnd?: number; shift?: boolean; tableEdge?: number; tableDrag?: boolean | 'row' | 'column'; statusMenu?: { action: string; item?: string } }): Promise<string> {
     if (this.context.extensionMode !== vscode.ExtensionMode.Test) throw Error('Test mode required');
     const panel = [...this.status].filter(([, state]) => state.uri === uri)[panelIndex]?.[0];
     if (!panel) throw Error('No LP panel');
@@ -101,9 +104,17 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
     });
   }
   constructor(private context: vscode.ExtensionContext) {
+    this.external = new ExternalEditors(context.globalStorageUri, (note, href) => {
+      for (const [panel, state] of this.status) {
+        if (state.uri === note.toString()) void panel.webview.postMessage({ type: 'attachmentChanged', href });
+      }
+    });
+    context.subscriptions.push(this.external);
     this.modes = new ModeStatus(context, () => this.refreshStatus());
     this.themes = new ThemeManager(() => this.modes.active()?.document);
     context.subscriptions.push(
+      watchAttachmentMoves(),
+      vscode.commands.registerCommand('paraflow.insertAttachment', () => this.modes.active()?.panel.webview.postMessage({ type: 'pickAttachment' })),
       vscode.commands.registerCommand('paraflow.chooseTheme', () => this.themes.open()),
       vscode.commands.registerCommand('paraflow.chooseColorScheme', () => this.themes.open()),
       vscode.window.onDidChangeActiveColorTheme(() => {
@@ -253,7 +264,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       }
       if (m.type === 'ready') { this.sendSettings(panel, document); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
       if (m.type === 'statusMenuAction') { void this.modes.acceptMenu(panel, m).catch(error => vscode.window.showErrorMessage(String(error))); return; }
-      if (m.type === 'contentFocus') { this.modes.update(panel, { contentFocus: m.focused === true, formatFocus: m.focused === true && m.format === true }); return; }
+      if (m.type === 'contentFocus') { this.modes.setFocus(panel, m.focused === true, m.format === true); return; }
       if (m.type === 'modeRejected') {
         this.modes.rejectSwitch(panel, m.requestId, m.error);
         return;
@@ -379,13 +390,21 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         void vscode.window.showWarningMessage('ParaFlow · ' + m.message);
       } else if (m.type === 'attach' && isAttachmentRequest(m)) {
         void (async () => {
-          if (!vscode.workspace.isTrusted || document.isUntitled || document.uri.scheme !== 'file' ||
+          if (!vscode.workspace.isTrusted || document.isUntitled || !['file', 'vscode-remote'].includes(document.uri.scheme) ||
               document.isClosed || modeState.mode === 'ReadingView') {
             throw new Error(vscode.env.language.startsWith('zh')
-              ? '请在受信任的工作区中打开已保存的本地笔记。'
-              : 'Open a saved local note in a trusted workspace.');
+              ? '请在受信任的工作区中打开已保存的笔记。'
+              : 'Open a saved note in a trusted workspace.');
           }
-          return saveAttachments(document.uri.fsPath, m.files, m.paste);
+          if (m.pick) {
+            const chosen = await vscode.window.showOpenDialog({ canSelectMany: true, canSelectFolders: false });
+            if (!chosen || document.isClosed) return { markdown: '', errors: [] };
+            const files = [];
+            for (const file of chosen) files.push({ name: posix.basename(file.path), type: '',
+              data: new Uint8Array(await vscode.workspace.fs.readFile(file)).buffer });
+            return attach(document.uri, files, false);
+          }
+          return attach(document.uri, m.files, m.paste);
         })().catch(error => ({ markdown: '', errors: [String(error)] })).then(result => {
           if (this.status.has(panel)) void webview.postMessage({ type: 'attached', id: m.id, ...result });
         });

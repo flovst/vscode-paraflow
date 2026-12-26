@@ -26,6 +26,15 @@ for (const axis of ['row','column']) {
   }
   assert.equal(drop(0,0,61,{...table,[row?'bottom':'right']:70}),null,'hidden insertion edge');
   assert.equal(drop(0,0,101),null,'outside table');
+  // Chromium at 125% can report different floats for the same painted border.
+  for (const delta of [-0.00003052, 0.00003052, 2]) {
+    const measured = tracks.map(t => t.first === 2 ? {...t, start:t.start+delta} : t);
+    const move = point => tableEdgeDestination(table, table, measured, axis, 1, 1,
+      row ? 50 : point, row ? point : 50, 16);
+    assert.deepEqual(move(50), delta > 1 ? null : {destination:2,coordinate:60}, axis + ' fractional border');
+    assert.deepEqual(move(10), delta > 1 ? null : {destination:0,coordinate:0}, axis + ' reverse');
+    assert.deepEqual(move(40.00001), delta > 1 ? null : {destination:2,coordinate:60}, axis + ' border');
+  }
 }
 const merged = htmlTableEdgeTracks({rows:1,columns:3,anchors:[
   {column:0,cell:{columnSpan:2}},{column:2,cell:{columnSpan:1}}

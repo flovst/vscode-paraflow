@@ -35,7 +35,9 @@ Use `Ctrl+Click` (`Cmd+Click` on macOS) in either editor or click in ReadingView
 
 ## Attachments
 
-In a trusted workspace, paste a screenshot or drop files into a saved local note. For `Plan.md`, ParaFlow creates `Plan.assets` alongside the note. Screenshots receive a timestamp. Dropped files keep their names, with a number added on collision, such as `draft 1.pdf`.
+In a trusted local or Remote SSH workspace, paste a screenshot, drop files or run **ParaFlow: Insert Attachment…** in a saved note. By default, for `Plan.md`, ParaFlow creates `Plan.assets` alongside the note. Screenshots receive a timestamp. Dropped files keep their names, with a number added on collision, such as `draft 1.pdf`.
+
+Set `paraflow.attachments.directory` to `images/{{noteFileName}}` beside the note or `/images/{{date}}` at the workspace root. Set `paraflow.attachments.fileName` to `{{timestamp}}-{{originalFileName}}` to prefix names with the time. ParaFlow keeps the extension. When you rename or move a note in VS Code, referenced folders specific to that note follow it. Shared folders stay in place and the links in the note update.
 
 Images appear as Markdown images. Other files appear as relative links. Undo removes the inserted Markdown and keeps the files.
 

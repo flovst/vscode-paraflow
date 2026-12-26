@@ -97,6 +97,7 @@ class TableWidget extends WidgetType {
       lists,
       path,
       calloutSourceIndex(state.doc, tree),
+      table.syntax.to,
     );
     dom.style.cssText = path.length
       ? `${geometry.style};${geometry.railStyle}`

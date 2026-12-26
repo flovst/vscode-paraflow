@@ -1,7 +1,7 @@
 import type { CellRect } from "./cellGeometry";
 import type { HtmlTableGrid } from "./htmlGrid";
 
-import { validInterval, type TableEdgeTrack, type TableEdgeTracks } from "./edgeGeometry";
+import { tableBorderTolerance, validInterval, type TableEdgeTrack, type TableEdgeTracks } from "./edgeGeometry";
 
 export function htmlTableEdgeTracks(
   grid: HtmlTableGrid,
@@ -54,7 +54,7 @@ function observableTracks(
     if (!values.length) continue;
     const min = Math.min(...values),
       max = Math.max(...values);
-    if (max - min > 1) return null;
+    if (max - min > tableBorderTolerance) return null;
     // Use the extent midpoint so repeated origins cannot weight the boundary.
     const coordinate = min + (max - min) / 2;
     if (index > 0) {

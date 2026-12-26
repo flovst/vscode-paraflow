@@ -5,6 +5,7 @@ import {
   StateField,
   type EditorState,
   type Extension,
+  type Line,
   type Range,
 } from "@codemirror/state";
 import {
@@ -41,37 +42,38 @@ import {
   type ExternalSyntaxIndex,
 } from "../structuredList/syntax";
 
-const geometryCache = new WeakMap<
-  MathSourceModel,
-  readonly (readonly string[])[]
->();
-function containerStyles(
-  state: EditorState,
-  model: MathSourceModel,
-): readonly (readonly string[])[] {
+interface MathBlockStyles {
+  rows: readonly string[];
+  preview: string;
+}
+const geometryCache = new WeakMap<MathSourceModel, readonly (MathBlockStyles | undefined)[]>();
+function containerStyles(state: EditorState, model: MathSourceModel) {
   let styles = geometryCache.get(model);
   if (!styles) {
     // The published viewport tree can still be shorter than the math model.
     const { tree } = model;
     const lists = listContext(state)?.model ?? null;
     styles = model.expressions.map((expression) => {
-      if (!expression.display || !expression.editable) return [];
+      if (!expression.display || !expression.editable) return;
       const containers = createContainerSource(state.doc, tree);
       const callouts = calloutSourceIndex(state.doc, tree);
       let node = tree.resolveInner(expression.opening.from, 1);
       while (node.parent && node.name !== "MathBlock") node = node.parent;
-      return [
-        state.doc.lineAt(expression.opening.from),
-        ...expression.rows.map((row) => state.doc.line(row.lineNumber)),
-        state.doc.lineAt(expression.closing.from),
-      ].map((line) => {
+      const opening = state.doc.lineAt(expression.opening.from);
+      const style = (line: Line, blockEnd?: number) => {
         const geometry = containerPresentation(
-          lists,
-          containers.ancestors(node, line),
-          callouts,
+          lists, containers.ancestors(node, line), callouts, blockEnd,
         );
         return `${geometry.style};${geometry.railStyle}`;
-      });
+      };
+      const rows = [
+        style(opening),
+        ...expression.rows.map((row) => style(state.doc.line(row.lineNumber))),
+        style(state.doc.lineAt(expression.closing.from)),
+      ];
+      // In edit mode the preview follows the closing fence and owns the bottom inset.
+      const preview = callouts.callouts.length ? style(opening, expression.syntax.to) : rows[0];
+      return { rows, preview };
     });
     geometryCache.set(model, styles);
   }
@@ -352,9 +354,10 @@ function decorations(
         }).range(lineFrom),
       );
     };
+    const { rows, preview } = styles[index]!;
     prefix(opening.from, expression.opening.from);
     if (!active.includes(index)) {
-      rowStyle(opening.from, styles[index][0]);
+      rowStyle(opening.from, rows[0]);
       ranges.push(
         Decoration.replace({
           widget: new MathWidget(renders[index], index, false, true),
@@ -362,8 +365,8 @@ function decorations(
       );
       return;
     }
-    rowStyle(opening.from, styles[index][0], undefined, "open");
-    rowStyle(closing.from, styles[index].at(-1)!, undefined, "close");
+    rowStyle(opening.from, rows[0], undefined, "open");
+    rowStyle(closing.from, rows.at(-1)!, undefined, "close");
     prefix(closing.from, expression.closing.from);
     ranges.push(
       Decoration.replace({ widget: new MathFence() }).range(
@@ -380,7 +383,7 @@ function decorations(
     );
     expression.rows.forEach((row, number) => {
       prefix(row.line.from, row.partialTab?.from ?? row.body.from);
-      rowStyle(row.line.from, styles[index][number + 1], number + 1);
+      rowStyle(row.line.from, rows[number + 1], number + 1);
       if (row.partialTab)
         ranges.push(
           Decoration.replace({
@@ -395,7 +398,7 @@ function decorations(
           index,
           true,
           true,
-          styles[index][0],
+          preview,
         ),
         block: true,
         side: 1,

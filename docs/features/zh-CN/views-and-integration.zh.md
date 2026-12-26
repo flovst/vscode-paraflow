@@ -10,9 +10,9 @@ ParaFlow 在同一个 VS Code 标签页内提供三种无缝切换的视图，�
 
 ## 切换视图与状态栏菜单
 
-<video src="../assets/videos/views/change-view.mp4" controls=""></video>
+![切换视图和状态栏统计单位](../assets/videos/views/change-view.gif)
 
-https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
+[视频版](../assets/videos/views/change-view.mp4)
 
 在正文区域用快捷键切换视图时，ParaFlow 会保留阅读位置和编辑光标。
 
@@ -43,11 +43,11 @@ https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
 
 ## 全文源码搜索与复制粘贴
 
-<video src="../assets/videos/views/search-and-themes.mp4" controls=""></video>
+![查找折叠标注中的文字，切换到 Newsprint 和 Night，再回到 GitHub](../assets/videos/views/search-and-themes.gif)
 
-https://github.com/user-attachments/assets/ebd2875d-343d-4358-8c57-26550d7a30d4
+[视频版](../assets/videos/views/search-and-themes.mp4)
 
-- **全文源码查找（`Ctrl + F`）**：三种视图均基于完整 Markdown 源码检索（支持正则表达式、大小写敏感及编辑视图下的替换），能够准确定位长文档屏幕外内容、隐藏注释、折叠 Callout（命中时自动展开）以及 Markdown / HTML 表格（命中时临时展开表格源码高亮，离开后恢复表格预览）。
+- 按 `Ctrl+F` 查找 Markdown 源码，用 `Enter` 跳到匹配项。支持区分大小写和正则表达式，编辑时还可以替换。三种视图都可以查找注释、折叠的 Callout 和表格中的内容。跳到表格时会临时显示源码，离开后恢复预览。
 - **复制与粘贴**：LivePreview 默认采用 `smart` 智能粘贴以保留富文本/Markdown 结构，SourceMode 默认采用 `exact` 精确纯文本粘贴；两者均可在设置中单独切换。
 
 ## 原生文件协同、输入保护与外部打开
@@ -56,7 +56,10 @@ https://github.com/user-attachments/assets/ebd2875d-343d-4358-8c57-26550d7a30d4
   ![设为默认 Markdown 编辑器](../assets/images/default-editor-picker.png)
 - 按 `Ctrl + S` 保存、`Ctrl + Z` 撤销、`Ctrl + Y` 或 `Ctrl + Shift + Z` 重做。自动保存沿用 VS Code 的 `files.autoSave` 设置。遇到外部修改冲突时，可对比两份内容或另存当前草稿。
 - **未完成输入法恢复**：中文组合输入期间若意外关闭窗口且系统未发送结束事件，待定拼音与输入前源码会自动写入工作区存储的 `pending-input` 副本；重开文件时可通过通知或菜单中的 **ParaFlow: 恢复未完成输入** 查看找回。
-- **用系统默认应用打开**（`Ctrl + Shift + O`）等待待处理输入同步、保存本地 Markdown 文件，然后交给系统关联的应用打开。
+- **用系统默认应用打开**（`Ctrl + Shift + O`）会先保存当前 Markdown 文件。在受信任的 Remote SSH 工作区中，本机默认应用保存后会自动回写远程笔记。两边同时修改时，可比较版本并选择保留哪一份。
+  - 正文先打开，引用的工作区附件在后台下载。单个附件默认上限为 10 MB，可在 `paraflow.external.maxAttachmentMB` 和 `paraflow.external.attachmentTypes` 调整大小和类型。
+  - 在本地副本旁新增并引用的附件按[附件设置](inline-and-media.zh.md#附件)上传。断线时保留本地修改，保持窗口打开即可自动重试。重启后用同一快捷键重新打开笔记。
+  - 如果同一附件在两端都被修改，ParaFlow 会保留两份文件，供你手动比较。
 - **导出并打开本地 Markdown 副本** 在本机扩展宿主中可用，适用于本地、远程和虚拟文档。用标签页的 `...` 菜单选择新文件名。副本采用 UTF-8 编码，包含当前未保存的编辑。导出不会覆盖已有文件、复制附件或保存原文。取消选择不会创建副本。
 
 ## 设置

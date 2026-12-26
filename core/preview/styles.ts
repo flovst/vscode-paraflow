@@ -84,7 +84,7 @@ export const READING_VIEW_CSS = `${CODE_BLOCK_DISPLAY_CSS}
 ${MERMAID_PREVIEW_CSS}
 ${FIXED_TAB_CSS}
 ${SHORTHAND_CSS}
-:root { color-scheme: light dark; --paraflow-body-line-height: var(--paraflow-document-line-height, ${EDITOR_TYPOGRAPHY.bodyLineHeight}); --paraflow-paragraph-gap: var(--paraflow-block-gap, ${EDITOR_TYPOGRAPHY.paragraphGap}); }
+:root { --paraflow-body-line-height: var(--paraflow-document-line-height, ${EDITOR_TYPOGRAPHY.bodyLineHeight}); --paraflow-paragraph-gap: var(--paraflow-block-gap, ${EDITOR_TYPOGRAPHY.paragraphGap}); }
 *, *::before, *::after { box-sizing: border-box; }
 html { width: 100%; max-width: 100%; overflow-x: hidden; }
 body {
@@ -289,14 +289,13 @@ article .paraflow-reading-callout {
   margin-block: .6em;
   border-inline-start: ${CALLOUT_RAIL_WIDTH} solid var(--paraflow-callout-accent);
   padding-block: ${CALLOUT_BLOCK_PADDING};
-  padding-inline-start: var(--paraflow-callout-inset);
+  padding-inline: var(--paraflow-callout-inset) ${EDITOR_TYPOGRAPHY.calloutIndent};
   color: var(--paraflow-foreground, CanvasText);
 }
 article[data-paraflow-callout-style="obsidian"] .paraflow-reading-callout {
   background: color-mix(in srgb, var(--paraflow-callout-accent) 10%, transparent);
   border-inline-start-color: transparent;
   border-radius: 4px;
-  padding-inline-end: var(--paraflow-callout-inset);
 }
 article .paraflow-reading-callout-header {
   display: flex;

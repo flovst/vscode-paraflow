@@ -9,7 +9,8 @@ document.body.dataset.notePath = 'notes/test.md';
 const core = window.eval(await fs.readFile('dist/editor-core.js', 'utf8') + '\nParaFlowEditor;');
 const readme = (await fs.readFile('README.md', 'utf8')).replaceAll('\r\n', '\n');
 const example = readme.match(/<details>[\s\S]*?<\/details>/)[0];
-const clip = readme.match(/<video [^>]*><\/video>/)[0];
+const paragraphs = await fs.readFile('docs/features/EN/paragraphs.en.md', 'utf8');
+const clip = paragraphs.match(/<video [^>]*><\/video>/)[0];
 const errors = [];
 function mount(mode, text) {
   const root = document.body.appendChild(document.createElement('div'));
@@ -56,12 +57,21 @@ for (const open of ['', ' open']) {
 }
 
 for (const mode of ['live', 'reading']) {
+  const images = mount(mode, 'Images\n\n![one](./图%201.png)\n\n![two](./other.png)');
+  const [one, two] = images.root.querySelectorAll('img[src]');
+  const before = one.src;
+  if (mode === 'live') core.transfers.refresh('./图%201.png');
+  assert.ok(new URL(one.src).searchParams.has('pf-rev'), mode + ' displays the latest attachment');
+  if (mode === 'live') assert.notEqual(one.src, before);
+  assert.equal(two.src, 'https://paraflow.test/notes/other.png');
+  images.destroy();
+
   const text = [clip, example, 'After the section'].join('\n\n');
   const { root, view, destroy } = mount(mode, text);
   const video = root.querySelector('video');
-  assert.ok(video, mode + ' shows the README video');
+  assert.ok(video, mode + ' shows the paragraph guide video');
   assert.equal(video.controls, true);
-  assert.equal(video.src, 'https://paraflow.test/notes/docs/features/assets/videos/paragraph/paragraph.mp4');
+  assert.equal(video.src, 'https://paraflow.test/assets/videos/paragraph/paragraph.mp4');
   video.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }));
   video.click();
   assert.ok(video.isConnected, 'native controls do not switch to source');

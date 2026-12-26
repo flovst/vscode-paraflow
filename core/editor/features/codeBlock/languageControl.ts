@@ -219,7 +219,7 @@ export function createCodeLanguageControlExtension(
                 : null;
               const preview = !atTop
                 ? this.view.contentDOM.querySelector<HTMLElement>(
-                    `.paraflow-mermaid-companion[data-code-block="${block.syntax.from}"]`,
+                    `.paraflow-mermaid-companion[data-code-block="${block.syntax.from}"] > .paraflow-mermaid-output`,
                   )
                 : null;
               const parent = this.view.dom.getBoundingClientRect();
@@ -255,7 +255,8 @@ export function createCodeLanguageControlExtension(
                 )!.left,
               );
               const left = Math.max(row.left + (frameInset || 0), clip.left);
-              const right = Math.min(row.right, clip.right);
+              const inset = parseFloat(overlay.ownerDocument!.defaultView!.getComputedStyle(edge).borderRightWidth);
+              const right = Math.min(row.right - inset, clip.right);
               const maxWidth = Math.max(0, right - left - 8);
               return {
                 top: top - parent.top,

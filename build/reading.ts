@@ -1,5 +1,7 @@
 import { renderMermaid } from './mermaid';
+import { attachmentUrl } from '../src/webview/attachments';
 import { editorDisplay } from './preferences';
+import { createCalloutIcon } from '../core/editor/features/callout/appearance';
 import type { CoreAPI, OpenLink } from '../src/webview/core-types';
 import type { ViewPosition } from '../src/shared/modes';
 import { codeDisplayOptions } from '../core/editor/displayPreference';
@@ -22,7 +24,7 @@ function bindTargets(article: HTMLElement, result: ReturnType<typeof renderMarkd
     if (!target || !href) continue;
     if (element.tagName === 'IMG' || element.tagName === 'VIDEO') {
       element.dataset.paraflowPath = href;
-      element.setAttribute('src', new URL(href, document.body.dataset.resourceBase).href);
+      element.setAttribute('src', attachmentUrl(href));
     }
     else { element.setAttribute('href', href); element.addEventListener('click', e => {
       e.preventDefault(); e.stopPropagation();
@@ -52,7 +54,12 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
   const style = document.createElement('style'); style.textContent = `@scope (.paraflow-reading) { ${READING_VIEW_CSS.replaceAll(':root', ':scope')} }`;
   if (document.documentElement.dataset.paraflowTheme) root.dataset.paraflowTheme = document.documentElement.dataset.paraflowTheme;
   const article = document.createElement('article');
-  article.dataset.paraflowImageCenter = String(editorDisplay.get().imageCenter);
+  function applyBlockStyles() {
+    const display = editorDisplay.get();
+    article.dataset.paraflowImageCenter = String(display.imageCenter);
+    article.dataset.paraflowCalloutStyle = display.calloutStyle;
+  }
+  applyBlockStyles();
   const search = createDocumentSearchBar(document, onError); search.dom.hidden = true;
   const excerpt = document.createElement('pre'); excerpt.className = 'reading-search-source'; excerpt.hidden = true;
   root.append(style, search.dom, excerpt, article); parent.append(root);
@@ -65,7 +72,7 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
     disposeCode = createCodeBlockDisplay(article, options, text => navigator.clipboard.writeText(text), onError, renderMermaid);
   }
   const stopSettings = editorDisplay.subscribe(() => {
-    article.dataset.paraflowImageCenter = String(editorDisplay.get().imageCenter);
+    applyBlockStyles();
     const next = codeDisplayOptions(editorDisplay.get());
     if (renderedMath !== editorDisplay.get().math) {
       options = next;
@@ -209,6 +216,9 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
     disposeCode();
     const result = renderMarkdown(source, { ...context, blockDisplay }); article.innerHTML = result.html;
     renderedMath = blockDisplay.math;
+    for (const card of article.querySelectorAll<HTMLElement>('[data-md-callout-kind]')) {
+      card.querySelector('.paraflow-reading-callout-icon-slot')?.append(createCalloutIcon(document, card.dataset.mdCalloutKind!));
+    }
     for (const paragraph of article.querySelectorAll('p')) {
       if (paragraph.querySelector('img') && !paragraph.textContent.trim()) paragraph.classList.add('paraflow-reading-standalone-image');
     }

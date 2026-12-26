@@ -22,12 +22,28 @@ process.env.PARAFLOW_EXTENSION_PATH = path.join(extensions, `flovst.paraflow-${m
 // Check the installed payload, since packaging rewrites Marketplace links.
 const read = (file, encoding) => fs.readFile(path.join(process.env.PARAFLOW_EXTENSION_PATH, file), encoding);
 assert.deepEqual(await read(manifest.icon), await fs.readFile(manifest.icon));
-for (const [file, lang] of [['README.md','en'],['README.zh.md','zh']]) {
+const assets = 'docs/features/assets/';
+for (const [file, lang] of [['README.md', 'en'], ['README.zh.md', 'zh']]) {
   const overview = await read(file, 'utf8');
-  assert.ok(overview.split('<video')[0].includes('paraflow-'+lang+'.png'),file+' starts with a product screenshot');
-  const videos = (await fs.readFile(file,'utf8')).match(/<video\b/g)?.length;
-  assert.ok(videos && overview.match(/<video\b/g)?.length === videos, file+' keeps its video demos');
-  if (lang === 'en') assert.doesNotMatch(overview,/^https:\/\/github\.com\/user-attachments\/assets\//m);
+  const url = (kind, name) => (lang === 'en' ? `${manifest.homepage}/${kind}/main/` : '') + assets + name;
+  const demo = url('raw', 'videos/demo.gif');
+  const screenshot = url('raw', `images/paraflow-${lang}.png`);
+  assert.ok(overview.includes(`](${demo})`) && overview.indexOf(screenshot) > overview.indexOf(demo), file + ' demo and screenshot');
+  assert.ok(overview.includes(`](${url('blob', 'videos/demo.mp4')})`), file + ' full video');
+  assert.doesNotMatch(overview, /<video\b|github\.com\/user-attachments\//);
+  for (const name of ['videos/demo.gif', 'videos/demo.mp4', `images/paraflow-${lang}.png`])
+    assert.ok((await fs.stat(assets + name)).size, name);
+}
+// Each localized guide must use the same recording for its preview and full video.
+for (const folder of ['EN', 'zh-CN']) {
+  const guides = 'docs/features/' + folder;
+  const pages = await Promise.all((await fs.readdir(guides)).filter(f => f.endsWith('.md'))
+    .map(f => fs.readFile(path.join(guides, f), 'utf8')));
+  for await (const gif of fs.glob('videos/*/*.gif', { cwd: assets })) {
+    const clip = '../assets/' + gif.replaceAll('\\', '/').slice(0, -4);
+    assert.ok(pages.some(page => page.includes(`](${clip}.gif)`) && page.includes(`](${clip}.mp4)`)), folder + ' ' + clip);
+    assert.ok((await fs.stat(assets + gif.replace(/\.gif$/, '.mp4'))).size, gif);
+  }
 }
 for (const theme of ['github','newsprint','night','pixyll','whitey'])
   await read('dist/themes/'+theme+'/theme.json');

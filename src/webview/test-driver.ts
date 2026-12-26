@@ -238,11 +238,22 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
         const cm = editor.querySelector<HTMLElement>('.cm-editor')!;
         const content = editor.querySelector<HTMLElement>('.cm-content')!;
         const rootStyle = getComputedStyle(document.documentElement);
+        const card = content.querySelector<HTMLElement>('.paraflow-callout-header-with-body');
         const palette = ['foreground', 'background', 'accent', 'table-border', 'code-background', 'quote-color', 'code-token-keyword']
           .map(name => rootStyle.getPropertyValue('--paraflow-' + name).trim());
         result = {scheme: document.documentElement.dataset.paraflowColorScheme, palette,
           theme:document.body.dataset.contentTheme, font:getComputedStyle(cm).fontSize, wrap:document.body.dataset.wrapCells,
           zoom: Number(rootStyle.getPropertyValue('--paraflow-editor-zoom')),
+          callout: card && {
+            style: cm.dataset.paraflowCalloutStyle, top: parseFloat(getComputedStyle(card).paddingTop),
+            gap: parseFloat(getComputedStyle(card).paddingBottom),
+            ends: [...content.querySelectorAll('.paraflow-callout-surface:not([data-callout-ends=""]), .paraflow-table-block')].map(row => {
+              const style = getComputedStyle(row);
+              return row.classList.contains('paraflow-code-row')
+                ? [parseFloat(style.borderBottomWidth), parseFloat(style.borderRightWidth)]
+                : [parseFloat(style.paddingBottom), parseFloat(style.paddingRight)];
+            }),
+          },
           headings: [1, 2].map(level => {
             const heading = editor.querySelector(`.paraflow-mode-surface:not([hidden]) :is(.cm-line.paraflow-heading-${level}, article h${level})`);
             return heading && parseFloat(getComputedStyle(heading).fontSize);
@@ -302,7 +313,34 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
             if (m.ui.convertTable === 'force') press('.paraflow-table-conversion-review button:last-child');
           }
         }
-        if (m.ui.tableEdge !== undefined) {
+        let trackPreview;
+        if (typeof m.ui.tableDrag === 'string') {
+          const table = editor.querySelectorAll<HTMLTableElement>('.cm-content table')[m.ui.tableEdge];
+          table.scrollIntoView({block:'center'});
+          const row = m.ui.tableDrag === 'row', box = table.getBoundingClientRect();
+          const tracks = row ? [...table.rows].slice(table.tHead?.rows.length ?? 0) : [...table.rows[0].cells];
+          const [first,next] = tracks.map(el => el.getBoundingClientRect());
+          const point = (r: DOMRect) => row
+            ? {clientX:box.left-2, clientY:r.top+r.height/2}
+            : {clientX:r.left+r.width/2, clientY:box.top-2};
+          const from = point(first), to = point(next);
+          const target = document.elementFromPoint(from.clientX,from.clientY)!;
+          const send = (type:string, coords:typeof from) => target.dispatchEvent(new PointerEvent(type, {
+            ...coords, pointerType:'mouse', pointerId:8, isPrimary:true, bubbles:true,
+            cancelable:true, button:0, buttons:type==='pointerup'?0:1,
+          }));
+          send('pointerdown',from);
+          send('pointermove',to);
+          const preview = document.querySelector('[data-table-drag-preview],[data-html-table-drag-preview]');
+          const marker = document.querySelector('[data-table-drop-marker],[data-html-table-drop-marker]');
+          const rect = preview?.getBoundingClientRect(), line = marker?.getBoundingClientRect();
+          if (rect && line && preview?.querySelector('table')) {
+            trackPreview = row
+              ? [rect.top+rect.height/2-to.clientY, line.top-next.bottom]
+              : [rect.left+rect.width/2-to.clientX, line.left-next.right];
+          }
+          send('pointerup',to);
+        } else if (m.ui.tableEdge !== undefined) {
           const table=editor.querySelectorAll('.paraflow-table-block table, .paraflow-html-table table')[m.ui.tableEdge];
           const box=table.getBoundingClientRect(), x=box.left-6, y=box.top+box.height/2;
           const target=document.elementFromPoint(x,y)!;
@@ -322,7 +360,7 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
         await settled();
         result = { text:source(), selection:binding.viewState().selection, focus:document.activeElement?.className,
-          selectedCompletion: m.ui.completions && editor.querySelector(
+          trackPreview, selectedCompletion: m.ui.completions && editor.querySelector(
             '.paraflow-wiki-completions:not(.cm-tooltip-autocomplete-disabled) li[aria-selected="true"] .cm-completionLabel',
           )?.textContent,
           images: m.ui.images && [...editor.querySelectorAll<HTMLImageElement>('.paraflow-mode-surface:not([hidden]) img')].map(el => [el.naturalWidth, el.naturalHeight]),

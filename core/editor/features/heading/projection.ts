@@ -108,13 +108,8 @@ function headingsIn(state: EditorState): Heading[] {
   tree.iterate({
     enter({ name, node }) {
       if (
-        node.parent?.name === "Document" &&
+        (node.parent?.name === "Document" || node.parent?.name === "Blockquote") &&
         /^(ATX|Setext)Heading[1-6]$/.test(name)
-      )
-        candidates.push(node);
-      else if (
-        node.parent?.name === "Blockquote" &&
-        /^SetextHeading[12]$/.test(name)
       )
         candidates.push(node);
       return /^(Document|Blockquote|BulletList|OrderedList|ListItem)$/.test(
@@ -140,21 +135,24 @@ function headingsIn(state: EditorState): Heading[] {
     const quote = node.parent?.name === "Blockquote" ? node.parent : null;
     const callout =
       quote && calloutForQuote(calloutSourceIndex(state.doc, tree), quote.from);
-    if (callout && !callout.header) continue;
+    if (quote && !callout?.header) continue;
     let first = state.doc.lineAt(node.from);
     if (callout?.headerLine.from === first.from)
       first = state.doc.line(first.number + 1);
     if (match[1] === "ATX") {
-      const prefix = /^ {0,3}#{1,6}(?:[ \t]+|$)/.exec(first.text);
+      // The quote prefix belongs to the Callout, even when Backspace removes the heading.
+      const from = quote ? node.from : first.from;
+      const prefix = /^ {0,3}#{1,6}(?:[ \t]+|$)/.exec(first.text.slice(from - first.from));
       if (!prefix) continue;
       const closing = /[ \t]+#+[ \t]*$/.exec(first.text);
-      const contentFrom = first.from + prefix[0].length;
+      const contentFrom = from + prefix[0].length;
       const contentTo = closing
         ? Math.max(contentFrom, first.from + closing.index)
         : first.to;
       headings.push({
         kind: "atx",
-        from: first.from,
+        from,
+        quoted: Boolean(quote),
         to: first.to,
         level: Number(match[2]),
         contentFrom,
@@ -290,8 +288,8 @@ function projection(
         }).range(line.from),
       );
     if (heading.kind === "atx")
-      ranges.push(Decoration.replace({}).range(heading.from, heading.prefixTo));
-    if (heading.quoted)
+      ranges.push(Decoration.replace({}).range(heading.lines[0].from, heading.prefixTo));
+    else if (heading.quoted)
       for (const row of heading.lines)
         if (row.from < row.contentFrom)
           ranges.push(Decoration.replace({}).range(row.from, row.contentFrom));
@@ -446,9 +444,9 @@ function headingAt(state: EditorState, position: number) {
   const { headings, draft } = value;
   // Empty Setext headings retained by history are appended out of source order.
   if (value.retainedSetext.length)
-    return headings.find(item => item.from !== draft?.from && item.from <= position && position <= item.to);
+    return headings.find(item => item.from !== draft?.from && item.lines[0].from <= position && position <= item.to);
   const heading = headings[firstEndingAtOrAfter(headings, position)];
-  return heading && heading.from <= position && heading.from !== draft?.from ? heading : undefined;
+  return heading && heading.lines[0].from <= position && heading.from !== draft?.from ? heading : undefined;
 }
 
 export function normalizeHeadingCaret(
@@ -553,7 +551,7 @@ function arrow(view: EditorView, forward: boolean): boolean {
   const current = headingAt(view.state, head);
   if (!forward && current?.kind === "atx" && current.contentFrom === head) {
     view.dispatch({
-      selection: EditorSelection.cursor(Math.max(0, current.from - 1), -1),
+      selection: EditorSelection.cursor(Math.max(0, current.lines[0].from - 1), -1),
       userEvent: "select",
       scrollIntoView: true,
     });
@@ -647,7 +645,7 @@ function backspace(view: EditorView): boolean {
       to: heading.kind === "atx" ? heading.prefixTo : heading.to,
     },
     selection: EditorSelection.cursor(
-      heading.quoted ? heading.contentFrom : heading.from,
+      heading.kind === "setext" && heading.quoted ? heading.contentFrom : heading.from,
     ),
     annotations: [
       Transaction.userEvent.of("delete.backward"),

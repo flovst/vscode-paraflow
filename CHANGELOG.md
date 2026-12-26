@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.5
+
+- Press `Ctrl+Shift+O` in a trusted Remote SSH workspace to edit a note in your local Markdown app. Save to sync changes back, compare conflicting edits and resume after a disconnect.
+- Choose attachment folders and filenames for local and remote notes. Moving a note in VS Code updates its links and moves its dedicated attachment folder.
+- Set which attachments download in the background and the size limit per file. Replacing an image in the local copy refreshes both previews.
+- Drag rows and columns in Markdown and HTML tables with a moving preview and a drop indicator that follows the target at different zoom levels.
+- Improve Callout spacing in both previews, list and heading alignment, Mermaid arrows and numbered equations.
+- Fix caret visibility at the end of long notes, selection across blocks, saving on focus changes and clicks in status bar menus.
+- Refresh the English and Chinese guides with a shorter overview and updated demos.
+
 ## 0.1.4
 
 - Use singular English units for a single word, character, line or minute in document statistics. Selection counts follow the document total, as in `1 / 3 Words`.

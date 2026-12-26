@@ -55,6 +55,12 @@ export async function testAttachments(api: any, root: vscode.Uri, waitFor: (f: (
   await open();
   assert.equal((await edit({})).text, dropped.text);
   assert.deepEqual(mounted().errors, []);
-  console.log('ATTACHMENTS HOST PASS: repeated paste, drop, collisions, undo/redo, reading and reopening.');
   await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  const renamed = vscode.Uri.joinPath(root, '新名称.md');
+  const move = new vscode.WorkspaceEdit();
+  move.renameFile(file, renamed);
+  assert.ok(await vscode.workspace.applyEdit(move));
+  await waitFor(async () => Buffer.from(await vscode.workspace.fs.readFile(renamed)).toString().includes('./新名称.assets/图.png'), 'renamed links');
+  assert.equal((await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(root, '新名称.assets'))).length, 5);
+  console.log('ATTACHMENTS HOST PASS: repeated paste, drop, collisions, undo/redo, reading, reopening and rename.');
 }

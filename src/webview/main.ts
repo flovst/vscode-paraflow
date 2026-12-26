@@ -166,7 +166,9 @@ window.addEventListener('message', event => {
     if (m.type === 'statusMenu') statusPopup.show(m);
     else if (m.type === 'contextCommand') contextMenu.invoke(m);
     else if (m.type === 'shortcutCommand' && typeof m.action === 'string') contextMenu.runShortcut(m.action);
+    else if (m.type === 'pickAttachment' && mode !== 'ReadingView') ParaFlowEditor.transfers.pick();
     else if (m.type === 'attached') ParaFlowEditor.transfers.complete(m);
+    else if (m.type === 'attachmentChanged') ParaFlowEditor.transfers.refresh(m.href);
     else if (m.type === 'wikiResults' && m.id === searchId) { completeWiki?.(m.items); completeWiki = undefined; }
     else if (m.type === 'appearance') {
       // The previous composition may still be waiting for the host's edit receipt.

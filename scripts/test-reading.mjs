@@ -17,6 +17,12 @@ text += '\n\n' + [
 let revision=0, applies=0; const listeners=new Set(); const errors=[],links=[];
 const session={snapshot:()=>({editorText:text,text,revision,editingEnabled:false}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},apply:()=>applies++,assertCanApply:()=>{throw Error('read only')},requestAutomaticSave:async()=>'disabled'};
 const binding=core.mountReading(document.querySelector('#editor'),session,e=>errors.push(String(e)),()=>{},href=>links.push(href));
+const card=document.querySelector('.paraflow-reading-callout');
+assert.ok(card.querySelector('.paraflow-reading-callout-icon-slot svg'), 'reading uses the same Callout icon');
+for (const style of ['obsidian','default']) {
+  core.configureAppearance('github',{'editing.calloutStyle':style});
+  assert.equal(card.closest('article').dataset.paraflowCalloutStyle,style);
+}
 assert.ok(document.querySelector('article strong')); assert.ok(document.querySelector('article .katex'));
 assert.ok(document.querySelector('pre.paraflow-reading-code .paraflow-code-token-keyword'), 'reading uses the core syntax highlighter');
 assert.equal(document.querySelector('pre.paraflow-reading-code code').textContent, 'const CodeNeedle = 1;', 'copy payload has no artificial blank row');

@@ -125,6 +125,7 @@ export const mathTheme = EditorView.baseTheme({
       "max(1.9em, calc(var(--paraflow-math-digits) * .55em + .75em))",
     boxSizing: "border-box",
     marginInlineStart: "var(--paraflow-container-padding)",
+    marginInlineEnd: "var(--paraflow-card-right, 0px)",
     paddingInline: "calc(var(--paraflow-math-gutter) + .55em) .5em",
     backgroundColor: CODE_BLOCK_STYLE.background,
     lineHeight: "1.5",
@@ -154,7 +155,7 @@ export const mathTheme = EditorView.baseTheme({
       position: "absolute",
       insetBlock: "0",
       left: "calc(-1 * var(--paraflow-container-padding) - var(--paraflow-math-row-border, 0px))",
-      insetInlineEnd: "0",
+      right: "calc(-1 * var(--paraflow-math-end-offset, 0px))",
       pointerEvents: "none",
       backgroundImage: "var(--paraflow-container-rail-images)",
       backgroundPosition: "var(--paraflow-container-rail-offsets)",
@@ -165,6 +166,7 @@ export const mathTheme = EditorView.baseTheme({
   ".cm-line:is(.paraflow-math-source-row, .paraflow-math-fence-row).paraflow-quote-rail":
     {
       "--paraflow-math-row-border": "1px",
+      "--paraflow-math-end-offset": "calc(var(--paraflow-card-right, 0px) + 1px)",
     },
   '.cm-line.paraflow-math-fence-row.paraflow-quote-rail[data-math-fence="open"]::before':
     { insetBlockStart: "calc(-.9em - 1px)" },

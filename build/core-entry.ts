@@ -1,4 +1,4 @@
-import { createFileTransfers } from '../src/webview/attachments';
+import { attachmentUrl, createFileTransfers } from '../src/webview/attachments';
 import { renderMermaid } from './mermaid';
 import { wikiCompletion } from '../src/webview/wiki-completion';
 export { configureAppearance } from './appearance';
@@ -42,7 +42,7 @@ export const mount: CoreAPI['mount'] = (mode, parent, session, onError, command,
         try {
           if (/^(https?:|data:image\/)/i.test(source)) return source;
           if (/^[a-z][a-z\d+.-]*:/i.test(source)) return undefined;
-          return new URL(source, document.body.dataset.resourceBase).href;
+          return attachmentUrl(source);
         } catch { return undefined; }
       },
     },

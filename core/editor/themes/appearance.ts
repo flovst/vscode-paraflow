@@ -203,7 +203,7 @@ export const EDITOR_TYPOGRAPHY = {
   bodyLineHeight: "1.6",
   paragraphGap: ".5em",
   quoteIndent: "1em",
-  calloutIndent: "1.25em",
+  calloutIndent: "calc(1.25 * var(--paraflow-body-size, 1em))",
   listIndent: "1.5em",
   // Snap the diameter before the browser rounds each edge independently.
   bulletSize: "round(nearest, .375em, var(--paraflow-device-pixel, 1px))",

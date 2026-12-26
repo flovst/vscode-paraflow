@@ -8,6 +8,7 @@ export interface AttachmentRequest {
   id: number;
   paste: boolean;
   files: AttachmentInput[];
+  pick?: boolean;
 }
 export interface AttachmentResult {
   type: 'attached';
@@ -18,6 +19,6 @@ export interface AttachmentResult {
 
 export function isAttachmentRequest(value: AttachmentRequest) {
   return Number.isSafeInteger(value.id) && typeof value.paste === 'boolean' &&
-    Array.isArray(value.files) && value.files.length > 0 && value.files.every(file =>
+    Array.isArray(value.files) && (value.pick === true ? value.files.length === 0 : value.files.length > 0) && value.files.every(file =>
       file && typeof file.name === 'string' && typeof file.type === 'string' && file.data instanceof ArrayBuffer);
 }

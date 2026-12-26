@@ -6,7 +6,7 @@ const window = new Window({ url: 'https://paraflow.test/', settings: { enableJav
 window.document.body.innerHTML = '<main></main>';
 window.document.body.dataset.resourceBase = 'https://paraflow.test/';
 const core = window.eval(await fs.readFile('dist/editor-core.js', 'utf8') + '\nParaFlowEditor;');
-const source = 'Before [[Page|label]] after [plain](doc.md) end\n\n%% note %%\n\n> Quote\n\n> [!note] Title\n> Body';
+const source = 'Before [[Page|label]] after [plain](doc.md) end\n\n%% note %%\n\n> Quote\n\n> [!note] Title\n> Body\n> ## Heading\n\n> [!tip] Another\n> Subtitle\n> ---';
 const session = {
   snapshot: () => ({ text: source, editorText: source, revision: 0, lineSeparator: '\n', editingEnabled: true }),
   subscribe: () => () => {},
@@ -28,6 +28,9 @@ for (const [anchor,head,rendered] of [
   assert.equal(root.querySelector('.paraflow-comment-visible')?.textContent,'%% note %%');
   assert.ok(!visible().includes('doc.md'),'crossing a normal link preserves the label');
 }
+const subheads = [...root.querySelectorAll('.paraflow-quoted-heading')];
+assert.deepEqual(subheads.map(row => row.textContent), ['Heading', 'Subtitle']);
+assert.ok(subheads.every(row => row.dataset.calloutEnds), 'padding follows the visible heading, including a hidden Setext underline');
 const rails = [...root.querySelectorAll('[style*="--paraflow-quote-width"]')];
 assert.ok(rails.length>=2);
 for(const rail of rails) assert.equal(rail.style.getPropertyValue('--paraflow-quote-width'),'4px');

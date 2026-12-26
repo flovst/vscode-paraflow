@@ -10,7 +10,7 @@ ParaFlow provides Typora-style auto-sized table layout, a floating toolbar above
 
 https://github.com/user-attachments/assets/132445f4-9213-47c7-b281-0b3b83441e6f
 
-Click any cell in LivePreview to edit a table directly:
+Click a cell in LivePreview to edit it. Drag the left edge of a table to move a row, or the top edge to move a column. Release the mouse to drop it at the highlighted line.
 
 - **Automatic column sizing:** distributes column widths based on cell content, paired with theme-aware borders, header styling, and High Contrast support.
 - **Floating table toolbar:**

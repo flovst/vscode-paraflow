@@ -1,7 +1,7 @@
 {
   "name": "paraflow",
   "displayName": "ParaFlow",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "%paraflow.description%",
   "publisher": "flovst",
   "icon": "assets/icon.png",
@@ -310,6 +310,11 @@
         "command": "paraflow.context.toggle-callout",
         "title": "%paraflow.context.toggle-callout.title%",
         "category": "ParaFlow"
+      },
+      {
+        "command": "paraflow.insertAttachment",
+        "title": "%paraflow.insertAttachment.title%",
+        "category": "ParaFlow"
       }
     ],
     "menus": {
@@ -388,6 +393,11 @@
           "command": "paraflow.exportCopy",
           "when": "activeCustomEditorId == paraflow.editor",
           "group": "paraflow@12"
+        },
+        {
+          "command": "paraflow.insertAttachment",
+          "when": "activeCustomEditorId == paraflow.editor && !paraflow.readingActive",
+          "group": "paraflow@11"
         }
       ],
       "commandPalette": [
@@ -582,6 +592,10 @@
         {
           "command": "paraflow.context.toggle-callout",
           "when": "false"
+        },
+        {
+          "command": "paraflow.insertAttachment",
+          "when": "paraflow.active && !paraflow.readingActive"
         }
       ],
       "webview/context": [
@@ -1386,6 +1400,43 @@
             "default": "iconAndText",
             "description": "%paraflow.mode.display.description%",
             "scope": "window",
+            "order": 4
+          }
+        }
+      },
+      {
+        "id": "paraflow.attachments",
+        "title": "%paraflow.group.attachments%",
+        "order": 7,
+        "properties": {
+          "paraflow.attachments.directory": {
+            "type": "string",
+            "default": "{{noteFileName}}.assets",
+            "description": "%paraflow.attachments.directory.description%",
+            "scope": "resource",
+            "order": 1
+          },
+          "paraflow.attachments.fileName": {
+            "type": "string",
+            "default": "",
+            "description": "%paraflow.attachments.fileName.description%",
+            "scope": "resource",
+            "order": 2
+          },
+          "paraflow.external.maxAttachmentMB": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 512,
+            "default": 10,
+            "description": "%paraflow.external.maxAttachmentMB.description%",
+            "scope": "resource",
+            "order": 3
+          },
+          "paraflow.external.attachmentTypes": {
+            "type": "string",
+            "default": "png,jpg,jpeg,gif,webp,bmp,svg,avif,ico,pdf,mp4,webm,mp3,wav,ogg,txt",
+            "description": "%paraflow.external.attachmentTypes.description%",
+            "scope": "resource",
             "order": 4
           }
         }

@@ -3,8 +3,8 @@ import * as assert from 'node:assert/strict';
 
 export async function testTableCaret(api: any, root: vscode.Uri, waitFor: (f: () => boolean | Promise<boolean>, name: string) => Promise<void>) {
   const uri=vscode.Uri.joinPath(root,'table-caret.md');
-  const markdown='| A | B |\n| --- | --- |\n| input | value |';
-  const html='<table><tr><td>HTML input</td><td>value</td></tr></table>';
+  const markdown='| A | B |\n| --- | --- |\n| input | value |\n| Next | other |';
+  const html='<table><tr><td>HTML input</td><td>value</td></tr><tr><td>Next</td><td>other</td></tr></table>';
   const source='Paragraph before.\n\n'+markdown+'\n\n'+html+'\n\nEndNeedle';
   await vscode.workspace.fs.writeFile(uri,Buffer.from(source));
   const doc=await vscode.workspace.openTextDocument(uri);
@@ -62,6 +62,15 @@ export async function testTableCaret(api: any, root: vscode.Uri, waitFor: (f: ()
     assert.equal(dragged.selection.anchor,source.indexOf(tableEdge?html:markdown),'margin drag anchors at the visible table edge');
     assert.ok(dragged.selection.head>source.indexOf('EndNeedle'),'margin drag extends into following paragraph');
     assert.ok(dragged.selectionText.includes(tableEdge?'HTML input':'A'),'native selection paints the starting table');
+    for (const tableDrag of ['row','column']) {
+      const label=(tableEdge?'HTML':'Markdown')+' '+tableDrag;
+      const {trackPreview}=await action({position:0,tableEdge,tableDrag});
+      assert.ok(trackPreview?.every((n:number)=>Math.abs(n)<1.5),label+' preview and marker '+JSON.stringify(trackPreview));
+      const moved=doc.getText().split('\n\n')[tableEdge+1];
+      assert.match(moved,tableDrag==='row' ? /Next[\s\S]*input/ : /value.*input/,label+' drop '+moved);
+      await vscode.commands.executeCommand('paraflow.undo');
+      await waitFor(()=>doc.getText()===source,label+' undo');
+    }
   }
   for(const key of ['ArrowDown','ArrowRight']) {
     await action({position:source.indexOf('\n')});

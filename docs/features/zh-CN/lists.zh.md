@@ -8,9 +8,9 @@ ParaFlow 为无序列表、有序列表和任务列表（Task）提供富文本�
 
 ## 使用
 
-<video src="../assets/videos/list/edit-list.mp4" controls=""></video>
+![调整列表层级、继续编号、勾选任务](../assets/videos/list/edit-list.gif)
 
-https://github.com/user-attachments/assets/25828932-86f3-48bc-a9c2-c63bbea87d48
+[视频版](../assets/videos/list/edit-list.mp4)
 
 在 LivePreview 中，列表前缀与缩进由 ParaFlow 自动维护；需要直接批量改动标记字符时，随时可按 `Ctrl + /` 切到 SourceMode。
 

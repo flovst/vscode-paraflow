@@ -84,6 +84,8 @@ const vectors=[
  ['backspace nested','- first\n  - |second','Backspace',false,'- first\n  \n  |second'],
  ['delete char','- o|ne','Delete',false,'- o|e'],
  ['backspace char','- on|e','Backspace',false,'- o|e'],
+ ['remove heading inside callout','> [!note] A\n> ## |Item','Backspace',false,'> [!note] A\n> |Item'],
+ ['continue nested callout','> [!note] A\n> > [!tip] B\n> > ## Item|','Enter',false,'> [!note] A\n> > [!tip] B\n> > ## Item\n> > |'],
 ];
 for(const [name,before,k,shift,expected] of vectors){const {binding,view,session}=await setup(before);key(view,k,shift);const actual=session.snapshot().text;assert.equal(actual,expected.replace('|',''),name+' source');assert.equal(view.state.selection.main.head,expected.indexOf('|'),name+' caret');binding.destroy();}
 // List exit boundaries and indentation round trips.

@@ -114,6 +114,7 @@ class HtmlTableWidget extends WidgetType {
       lists,
       path,
       calloutSourceIndex(state.doc, tree),
+      table.syntax.to,
     );
     block.style.cssText = `${geometry.style};${geometry.railStyle}`;
     block.querySelector(":scope > .paraflow-list-marker")?.remove();

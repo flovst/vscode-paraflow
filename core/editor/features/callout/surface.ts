@@ -6,11 +6,12 @@ import {
 } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { editorBlockDisplay } from "../../blockDisplay";
+import { EDITOR_TYPOGRAPHY } from "../../themes/appearance";
 import {
   createContainerSource,
   type ContainerAncestor,
 } from "../../containerSource";
-import { containerPresentation } from "../../containerPresentation";
+import { calloutLayerSize, containerPresentation } from "../../containerPresentation";
 import { codeContext } from "../codeBlock/context";
 import { codeDraftAt } from "../codeBlock/draft";
 import { codeBlockOptions } from "../codeBlock/state";
@@ -18,7 +19,6 @@ import { listContext } from "../structuredList/context";
 import { listFoldAnchors, listFoldRange } from "../structuredList/folding";
 import {
   CALLOUT_BLOCK_PADDING,
-  CALLOUT_RAIL_WIDTH,
   CALLOUT_TITLE_GAP,
   calloutAppearance,
   calloutFillColor,
@@ -58,9 +58,16 @@ function decorations(
   const admitted = index.callouts.filter((callout) => callout.header !== null);
   if (!admitted.length) return Decoration.none;
   const containers = createContainerSource(state.doc, index.tree);
+  // Hidden closing lines contribute their padding to the last visible row.
+  const rendered = new Map<number, number>();
   const paths = new Map<number, readonly ContainerAncestor[]>();
   index.tree.iterate({
     enter(node) {
+      if (node.name === "MathBlock" || node.name.startsWith("SetextHeading")) {
+        const last = state.doc.lineAt(node.to);
+        rendered.set(last.from, node.name === "MathBlock"
+          ? state.doc.lineAt(node.from).from : state.doc.line(last.number - 1).from);
+      }
       if (node.name !== "Blockquote" && node.name !== "ListItem") return;
       for (
         let n = state.doc.lineAt(node.from).number;
@@ -85,7 +92,6 @@ function decorations(
     },
   });
   // Code joins fence source rows onto its first/last rendered body row.
-  const rendered = new Map<number, number>();
   const scrollRows = new Set<number>();
   for (const block of code?.blocks ?? []) {
     if (draft && draft.mark.from === block.opening?.mark.from) continue;
@@ -139,7 +145,9 @@ function decorations(
       sizes: string[] = [];
     const headers: number[] = [],
       last: number[] = [];
-    for (const callout of [...row].reverse()) {
+    const firstEnd = row.findIndex((callout) => ends.get(callout) === from);
+    for (let depth = row.length - 1; depth >= 0; depth--) {
+      const callout = row[depth];
       const appearance = calloutAppearance(callout.header!.rawType);
       const offset = geometry.quoteOffsets.get(callout.syntax.from)!;
       const header = from === callout.headerLine.from;
@@ -151,15 +159,16 @@ function decorations(
         : appearance.color;
       images.push(`linear-gradient(${color},${color})`);
       positions.push(`${offset} 0`);
-      sizes.push(
-        filled ? `calc(100% - (${offset})) 100%` : `${CALLOUT_RAIL_WIDTH} 100%`,
-      );
+      sizes.push(calloutLayerSize(offset, depth, end ? depth - firstEnd : 0, filled));
     }
     const rails = [...geometry.quoteOffsets.keys()].map((anchor) =>
       row.some((callout) => callout.syntax.from === anchor)
         ? "none"
         : "linear-gradient(currentColor,currentColor)",
     );
+    const nesting = row.length > 1
+      ? `;--paraflow-callout-depth:${row.length};--paraflow-callout-ends:${last.length}`
+      : "";
     const scrollStyle = scrollRows.has(from)
       ? `;--paraflow-code-scroll-surface-images:${images.join(",")};--paraflow-code-scroll-surface-positions:${positions.join(",")};--paraflow-code-scroll-surface-sizes:${sizes.join(",")}`
       : "";
@@ -183,7 +192,7 @@ function decorations(
             .join(" "),
           "data-callout-headers": headers.join(" "),
           "data-callout-ends": last.join(" "),
-          style: `--paraflow-callout-images:${images.join(",")};--paraflow-callout-positions:${positions.join(",")};--paraflow-callout-sizes:${sizes.join(",")};--paraflow-callout-quote-images:${rails.join(",")}${scrollStyle}`,
+          style: `--paraflow-callout-images:${images.join(",")};--paraflow-callout-positions:${positions.join(",")};--paraflow-callout-sizes:${sizes.join(",")};--paraflow-callout-quote-images:${rails.join(",")}${nesting}${scrollStyle}`,
         },
       }).range(from),
     );
@@ -251,15 +260,35 @@ export function createCalloutSurfaceExtension(): Extension {
           backgroundPosition: "var(--paraflow-container-fill-offsets)",
           backgroundSize: "var(--paraflow-container-fill-sizes)",
         },
-      '.cm-line.paraflow-callout-surface[data-callout-headers]:not([data-callout-headers=""])':
-        {
-          paddingBlockStart: CALLOUT_BLOCK_PADDING,
-          paddingBlockEnd: CALLOUT_BLOCK_PADDING,
-        },
-      '.cm-line.paraflow-callout-surface.paraflow-callout-header-with-body:not([data-callout-headers=""])':
-        {
-          paddingBlockEnd: CALLOUT_TITLE_GAP,
-        },
+      ".paraflow-table-block, .paraflow-mermaid-companion, .paraflow-math-companion-shell": {
+        paddingInlineEnd: "var(--paraflow-card-right, 0px)",
+        paddingBlockEnd: "var(--paraflow-card-bottom, 0px)",
+      },
+      // The Mermaid preview owns the final inset during editing.
+      ".paraflow-mermaid-source:has(+ .paraflow-mermaid-companion)": {
+        "--paraflow-callout-block-padding": "0px",
+      },
+      // Keep the code frame and its internal spacing inside the card.
+      ".cm-line.paraflow-callout-surface.paraflow-code-row": {
+        borderInlineEnd: `calc(var(--paraflow-callout-depth, 1) * ${EDITOR_TYPOGRAPHY.calloutIndent}) solid transparent`,
+        backgroundOrigin: "border-box",
+      },
+      '.cm-line.paraflow-callout-surface.paraflow-code-row:not([data-callout-ends=""])': {
+        borderBlockEnd: `calc(var(--paraflow-callout-ends, 1) * ${CALLOUT_BLOCK_PADDING}) solid transparent`,
+      },
+      ".cm-line.paraflow-callout-surface:not(.paraflow-code-row, .paraflow-math-fence-row, .paraflow-math-source-row)": {
+        paddingInlineEnd: `calc(var(--paraflow-callout-depth, 1) * ${EDITOR_TYPOGRAPHY.calloutIndent})`,
+      },
+      '.cm-line.paraflow-callout-surface:not([data-callout-headers=""])': {
+        paddingBlockStart: CALLOUT_BLOCK_PADDING,
+      },
+      ".cm-line.paraflow-callout-surface.paraflow-callout-header-with-body": {
+        paddingBlockEnd: CALLOUT_TITLE_GAP,
+      },
+      // The header is also the last visible row of a folded or title-only Callout.
+      '.cm-line.paraflow-callout-surface:not(.paraflow-code-row, .paraflow-math-fence-row, [data-callout-ends=""])': {
+        paddingBlockEnd: `calc(var(--paraflow-callout-ends, 1) * ${CALLOUT_BLOCK_PADDING})`,
+      },
       ".cm-line.paraflow-callout-body-line:is(.paraflow-quote-row, .paraflow-quoted-heading):not(.paraflow-callout-header-projected)":
         {
           color: "var(--paraflow-foreground, CanvasText)",

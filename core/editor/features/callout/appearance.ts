@@ -75,7 +75,7 @@ export function createCalloutIcon(
 export const CALLOUT_RAIL_WIDTH = "4px";
 export const calloutFillColor = (color: string): string =>
   `color-mix(in srgb, ${color} 10%, transparent)`;
-export const CALLOUT_BLOCK_PADDING = ".75em";
-export const CALLOUT_TITLE_GAP = "1em";
+export const CALLOUT_BLOCK_PADDING = "var(--paraflow-callout-block-padding, calc(.75 * var(--paraflow-body-size, 1em)))";
+export const CALLOUT_TITLE_GAP = ".5em";
 export const CALLOUT_TITLE_LINE_HEIGHT = "1.3";
 export const CALLOUT_ICON_GAP = ".375em";

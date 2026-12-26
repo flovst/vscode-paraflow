@@ -24,7 +24,7 @@ export function readSettings(extension: vscode.Extension<unknown>, document: vsc
   const settings: Record<string, Value> = {};
   for (const group of groups) for (const [name, rule] of Object.entries(group.properties)) {
     const key = name.slice('paraflow.'.length);
-    if (key.startsWith('mode.') || key.startsWith('statistics.')) continue;
+    if (key.startsWith('external.') || key.startsWith('attachments.') || key.startsWith('mode.') || key.startsWith('statistics.')) continue;
     const raw = config.get(key);
     settings[key] = valid(raw, rule) ? raw : rule.default;
   }

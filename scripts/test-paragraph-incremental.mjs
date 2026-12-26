@@ -96,6 +96,8 @@ assert.deepEqual(paragraphRuns(shifted.state)[0].editableAnchors, [7]);
 // Check indexed lookups on both edges of a heading and a folded blank run.
 const doc = 'abc\n\n## Heading ###\n\n\n\nend';
 const nav = create(doc);
+const quoted = '> [!tip] Note\n> ## Heading';
+assert.equal(normalizeHeadingCaret(create(quoted), quoted.lastIndexOf('>'), 1), quoted.indexOf('Heading'));
 const content = doc.indexOf('Heading'), closing = doc.indexOf(' ###'), end = doc.indexOf('end');
 assert.equal(normalizeHeadingCaret(nav, doc.indexOf('##'), 1), content);
 assert.equal(normalizeHeadingCaret(nav, closing + 1, -1), closing);

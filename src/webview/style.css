@@ -54,7 +54,13 @@ button:hover { background: var(--vscode-toolbar-hoverBackground, #8882); }
 button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0969da); outline-offset: 2px; }
 #editor { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .paraflow-mode-surface { height: 100%; min-height: 0; }
-#editor .cm-editor { height: 100%; background: var(--paraflow-background); color: var(--paraflow-foreground); font-size: calc(var(--paraflow-font-size, 16px) * var(--paraflow-editor-zoom, 1)); }
+#editor .cm-editor {
+  --paraflow-body-size: calc(var(--paraflow-font-size, 16px) * var(--paraflow-editor-zoom, 1));
+  height: 100%;
+  background: var(--paraflow-background);
+  color: var(--paraflow-foreground);
+  font-size: var(--paraflow-body-size);
+}
 #editor .cm-scroller { overflow: auto; font-family: var(--paraflow-font-family); line-height: var(--paraflow-document-line-height, 1.75); }
 #editor .cm-content { max-width: calc(var(--paraflow-document-width, 792px) + 88px); margin: 0 auto; box-sizing: border-box; padding: 36px 44px 160px; min-width: 0; flex: 1; }
 #editor .cm-cursor { border-left-color: var(--paraflow-foreground); }

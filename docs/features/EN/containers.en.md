@@ -16,25 +16,27 @@ For HTML blocks, alongside [HTML tables](tables.en.md), ParaFlow also supports l
 
 **Creating a blockquote and converting to a Callout**
 
-<video src="../assets/videos/quotes-and-callouts/create-quote.mp4" controls=""></video>
+![Turn a blockquote into a callout](../assets/videos/quotes-and-callouts/create-quote.gif)
 
-https://github.com/user-attachments/assets/9cef7668-1123-47f9-b341-5a07f16fc4b2
+[Watch the video](../assets/videos/quotes-and-callouts/create-quote.mp4)
 
-Type `> ` on an empty line to start a blockquote; press `Enter` to continue adding lines or paragraphs inside the quote, or press `Enter` / `Backspace` on an empty quote line to exit. Switch to SourceMode (`Ctrl + /`) and change the first line to a header such as `> [!note] Title`, then press `Ctrl + /` to render it as a Callout.
+Type `> ` on an empty line to start a quote. Press `Enter` to continue, or press `Enter` or `Backspace` on an empty quote line to exit.
+
+To turn the quote into a callout, press `Ctrl+/` to switch to source view. Insert a line such as `> [!tip]+ Sunset` above the quote and press `Ctrl+/` again.
 
 **Editing inside containers and folding**
 
-<video src="../assets/videos/quotes-and-callouts/edit-callout.mp4" controls=""></video>
+![Edit a nested list inside a callout, then fold and expand it](../assets/videos/quotes-and-callouts/edit-callout.gif)
 
-https://github.com/user-attachments/assets/433084b8-3219-4da4-845b-f6998cfb6f2a
+[Watch the video](../assets/videos/quotes-and-callouts/edit-callout.mp4)
 
-Callouts can combine multiple paragraphs and nested lists. For collapsible Callouts marked with `+` or `-` (such as `> [!warning]- Title`), click the header toggle to expand or collapse the body; searching with `Ctrl + F` also expands folded Callouts automatically when a match is inside.
+Callouts can contain paragraphs and nested lists. Add `+` or `-` after the type, as in `> [!note]+ Field notes`, to make a callout collapsible. Click the arrow in the title to fold or expand it. Press `Ctrl+F` and then `Enter` to jump to a match inside a folded callout.
 
 **Callout visual styles**
 
 ![Callout style comparison](../assets/images/callout-styles.png)
 
-Callouts show a vertical bar on the left by default. In Settings, you can switch to a tinted card with an icon.
+The default style has a bar on the left. Choose `obsidian` for a tinted background. Both styles work in Live Preview and Reading View.
 
 #### HTML `<details>` collapsible blocks
 
@@ -50,7 +52,7 @@ Search Settings for `@ext:flovst.paraflow` under **Editing and Selection**:
 
 | Setting | Purpose |
 | --- | --- |
-| `paraflow.editing.calloutStyle` | Choose a left accent bar or a tinted card for callouts in Live Preview. |
+| `paraflow.editing.calloutStyle` | Choose a left accent bar (`default`) or a tinted card (`obsidian`). |
 | `paraflow.editing.detailsHoverBackground` | Highlight collapsible `<details>` sections on pointer hover (on by default) |
 
 Container typography and text colors follow the active [content theme](themes.en.md).

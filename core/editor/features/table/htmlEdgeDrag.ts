@@ -8,7 +8,8 @@ import {
   htmlTableGridBounds,
   htmlTableGridSelection,
 } from "./htmlState";
-import { tableEdgeDestination, tableEdgeHit } from "./edgeGeometry";
+import { tableEdgeDestination, tableEdgeHit, type TableEdgeTrack } from "./edgeGeometry";
+import { createTableDragPreview, tableViewport } from "./edgePreview";
 import { htmlTableEdgeTracks } from "./htmlEdgeGeometry";
 import { planHtmlTableReorder } from "./htmlReorder";
 
@@ -33,16 +34,16 @@ export function createHtmlTableEdgeDrag(
     axis: "row" | "column";
     first: number;
     last: number;
-    preview: HTMLElement;
-    marker: HTMLElement;
+    start: TableEdgeTrack;
+    end: TableEdgeTrack;
+    preview?: ReturnType<typeof createTableDragPreview>;
     origin: { x: number; y: number };
     moved: boolean;
   } | null = null;
   function cancel() {
     const drag = gesture;
     gesture = null;
-    drag?.preview.remove();
-    drag?.marker.remove();
+    drag?.preview?.destroy();
     wrapper.style.cursor = cursor;
     if (drag && wrapper.hasPointerCapture(drag.pointer))
       wrapper.releasePointerCapture(drag.pointer);
@@ -99,40 +100,8 @@ export function createHtmlTableEdgeDrag(
   }
   function geometry(owner: NonNullable<ReturnType<typeof current>>) {
     const table = wrapper.querySelector("table")!;
-    let zoom = 1;
-    const clip = {
-      left: 0,
-      top: 0,
-      right: window.innerWidth,
-      bottom: window.innerHeight,
-    };
-    for (
-      let element: Element | null = wrapper;
-      element;
-      element = element.parentElement
-    ) {
-      const rect = element.getBoundingClientRect(),
-        style = window.getComputedStyle(element)!,
-        scale = parseFloat(style.getPropertyValue("zoom"));
-      if (Number.isFinite(scale)) zoom *= scale;
-      if (
-        element === wrapper ||
-        /auto|scroll|hidden|clip/.test(style.overflowX)
-      ) {
-        clip.left = Math.max(clip.left, rect.left);
-        clip.right = Math.min(clip.right, rect.right);
-      }
-      if (
-        element === wrapper ||
-        /auto|scroll|hidden|clip/.test(style.overflowY)
-      ) {
-        clip.top = Math.max(clip.top, rect.top);
-        clip.bottom = Math.min(clip.bottom, rect.bottom);
-      }
-    }
     return {
-      table: table.getBoundingClientRect(),
-      clip,
+      ...tableViewport(wrapper, table),
       tracks: htmlTableEdgeTracks(
         owner.content.grid,
         [...table.rows].map((row) => row.getBoundingClientRect()),
@@ -142,7 +111,6 @@ export function createHtmlTableEdgeDrag(
             .dom.parentElement!.getBoundingClientRect(),
         ),
       ),
-      em: parseFloat(window.getComputedStyle(wrapper)!.fontSize) * zoom,
     };
   }
   function allowed(event: PointerEvent) {
@@ -180,9 +148,9 @@ export function createHtmlTableEdgeDrag(
   function drop(
     event: PointerEvent,
     owner: NonNullable<ReturnType<typeof current>>,
+    g: ReturnType<typeof geometry>,
   ) {
     const drag = gesture!,
-      g = geometry(owner),
       tracks = drag.axis === "row" ? g.tracks.rows : g.tracks.columns;
     if (!tracks) return null;
     const destination = tableEdgeDestination(
@@ -206,36 +174,12 @@ export function createHtmlTableEdgeDrag(
     } as const;
     const plan = planHtmlTableReorder(owner.content, action);
     return plan.kind === "change"
-      ? { ...destination, action, plan, geometry: g }
+      ? { ...destination, action, plan }
       : null;
   }
   function consume(event: Event) {
     event.preventDefault();
     event.stopImmediatePropagation();
-  }
-  function placeOverlay(
-    element: HTMLElement,
-    left: number,
-    top: number,
-    width: number,
-    height: number,
-  ) {
-    Object.assign(element.style, {
-      left: "0px",
-      top: "0px",
-      width: "100px",
-      height: "100px",
-    });
-    // Measure the fixed coordinate space; computed zoom can be quantized.
-    const origin = element.getBoundingClientRect(),
-      scaleX = origin.width / 100,
-      scaleY = origin.height / 100;
-    Object.assign(element.style, {
-      left: `${(left - origin.left) / scaleX}px`,
-      top: `${(top - origin.top) / scaleY}px`,
-      width: `${width / scaleX}px`,
-      height: `${height / scaleY}px`,
-    });
   }
   function down(event: PointerEvent) {
     guard(() => {
@@ -264,46 +208,6 @@ export function createHtmlTableEdgeDrag(
       const start = tracks.find((track) => track.first === first),
         end = tracks.find((track) => track.last === last);
       if (!start || !end) return;
-      const preview = document.createElement("div"),
-        marker = document.createElement("div");
-      preview.dataset.htmlTableDragPreview = "";
-      marker.dataset.htmlTableDropMarker = "";
-      for (const element of [preview, marker]) {
-        element.setAttribute("inert", "");
-        element.setAttribute("aria-hidden", "true");
-        Object.assign(element.style, {
-          position: "fixed",
-          pointerEvents: "none",
-          zIndex: "1001",
-          boxSizing: "border-box",
-        });
-      }
-      const count = last - first + 1;
-      preview.textContent = `${count} ${edge.axis}${count === 1 ? "" : "s"}`;
-      const left = Math.max(
-          g.clip.left,
-          edge.axis === "row" ? g.table.left : start.start,
-        ),
-        right = Math.min(
-          g.clip.right,
-          edge.axis === "row" ? g.table.right : end.end,
-        ),
-        top = Math.max(
-          g.clip.top,
-          edge.axis === "row" ? start.start : g.table.top,
-        ),
-        bottom = Math.min(
-          g.clip.bottom,
-          edge.axis === "row" ? end.end : g.table.bottom,
-        );
-      Object.assign(preview.style, {
-        outline: "2px solid Highlight",
-        color: "CanvasText",
-        background: "color-mix(in srgb, Highlight 12%, transparent)",
-        overflow: "hidden",
-      });
-      marker.hidden = true;
-      document.body!.append(preview, marker);
       gesture = {
         owner: owner.target,
         selection: view.state.selection,
@@ -313,12 +217,11 @@ export function createHtmlTableEdgeDrag(
         axis: edge.axis,
         first,
         last,
-        preview,
-        marker,
+        start,
+        end,
         origin: { x: event.clientX, y: event.clientY },
         moved: false,
       };
-      placeOverlay(preview, left, top, right - left, bottom - top);
       if (event.isTrusted) {
         try {
           wrapper.setPointerCapture(event.pointerId);
@@ -357,28 +260,18 @@ export function createHtmlTableEdgeDrag(
         cancel();
         return;
       }
-      const destination = drop(event, owner!);
+      const g = geometry(owner!);
+      const destination = drop(event, owner!, g);
       drag.moved ||=
         Math.hypot(
           event.clientX - drag.origin.x,
           event.clientY - drag.origin.y,
         ) > 3;
-      drag.marker.hidden = !destination;
-      if (destination) {
-        const { table, clip } = destination.geometry,
-          row = drag.axis === "row";
-        const left = Math.max(table.left, clip.left),
-          right = Math.min(table.right, clip.right),
-          top = Math.max(table.top, clip.top),
-          bottom = Math.min(table.bottom, clip.bottom);
-        placeOverlay(
-          drag.marker,
-          row ? left : destination.coordinate,
-          row ? destination.coordinate : top,
-          row ? right - left : 2,
-          row ? 2 : bottom - top,
+      if (drag.moved) {
+        drag.preview ??= createTableDragPreview(
+          wrapper.querySelector("table")!, drag.axis, drag.start, drag.end, drag.origin,
         );
-        drag.marker.style.background = "Highlight";
+        drag.preview.move(event, g, destination?.coordinate);
       }
       consume(event);
     });
@@ -392,7 +285,7 @@ export function createHtmlTableEdgeDrag(
       const owner = current()!,
         destination =
           !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey
-            ? drop(event, owner)
+            ? drop(event, owner, geometry(owner))
             : null;
       cancel();
       consume(event);

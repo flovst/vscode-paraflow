@@ -8,9 +8,10 @@ const label = (cn: string, en: string) => zh ? cn : en;
 
 export async function openMarkdown(document: vscode.TextDocument, copy: boolean,
   flush: () => Promise<void>, open = vscode.env.openExternal,
-  choose = vscode.window.showSaveDialog) {
+  choose = vscode.window.showSaveDialog, external?: import('./remote-external').ExternalEditors) {
   const original = document.uri;
-  if (!copy && (original.scheme !== 'file' || document.isUntitled))
+  const ssh = !copy && external && original.scheme === 'vscode-remote' && vscode.env.remoteName === 'ssh-remote';
+  if (!copy && ((!ssh && original.scheme !== 'file') || document.isUntitled))
     throw Error(label('请使用“导出并打开本地 Markdown 副本”。','Use Export Local Markdown Copy and Open.'));
   let target = original;
   if (copy) {
@@ -23,7 +24,7 @@ export async function openMarkdown(document: vscode.TextDocument, copy: boolean,
     if (!chosen) return;
     target = chosen;
   }
-  if (target.scheme !== 'file' || !/\.(md|markdown)$/i.test(target.path))
+  if ((!ssh && target.scheme !== 'file') || !/\.(md|markdown)$/i.test(target.path))
     throw Error(label('请选择本机 Markdown 文件。','Choose a local Markdown file.'));
   await flush();
   if (document.isClosed) throw Error('Document closed.');
@@ -40,5 +41,6 @@ export async function openMarkdown(document: vscode.TextDocument, copy: boolean,
     if (document.isClosed || document.isDirty || document.uri.toString() !== original.toString())
       throw Error(label('文档已变化，请重试。','Document changed. Try again.'));
   }
+  if (ssh) return external.open(document, open);
   if (!await open(target)) throw Error(label('系统未能打开文件。','The default application could not open the file.'));
 }

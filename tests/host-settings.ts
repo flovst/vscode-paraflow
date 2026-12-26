@@ -1,10 +1,11 @@
+import { ExternalEditors } from '../src/extension/remote-external';
 import { openMarkdown } from '../src/extension/external';
 import * as vscode from 'vscode';
 import assert from 'node:assert/strict';
 
 // Exercise the actual custom editor and its save queue with a non-file URI.
 // Each authority owns a separate document even though their paths coincide.
-async function testVirtualEditors(api: any, root: vscode.Uri, wait: (f:()=>boolean, label:string)=>Promise<void>) {
+async function testVirtualEditors(api: any, root: vscode.Uri, wait: (f:()=>boolean|Promise<boolean>, label:string)=>Promise<void>) {
   const scheme = 'paraflow-test';
   const files = new Map<string, Uint8Array>();
   const changes = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
@@ -14,49 +15,92 @@ async function testVirtualEditors(api: any, root: vscode.Uri, wait: (f:()=>boole
     return bytes;
   };
   const unsupported = () => { throw vscode.FileSystemError.NoPermissions(); };
+  let duringWrite: (() => Promise<void>) | undefined;
   const provider = vscode.workspace.registerFileSystemProvider(scheme, {
     onDidChangeFile: changes.event,
     watch: () => new vscode.Disposable(() => {}),
     stat: uri => ({ type: vscode.FileType.File, ctime: 1, mtime: 1, size: read(uri).length }),
     readFile: read,
-    writeFile: (uri, bytes) => { files.set(uri.toString(), bytes); },
+    writeFile: async (uri, bytes) => {
+      const edit = duringWrite;
+      duringWrite = undefined;
+      await edit?.();
+      files.set(uri.toString(), bytes);
+    },
     readDirectory: () => [], createDirectory: unsupported, delete: unsupported, rename: unsupported,
   });
   try {
-    const out = vscode.Uri.joinPath(root, '导出 #1.md');
-    for (const authority of ['first', 'second']) {
-      const uri = vscode.Uri.parse(scheme + '://' + authority + '/same.md');
-      const key = uri.toString(), source = 'Virtual ' + authority + '\r\n';
-      files.set(key, Buffer.from(source));
-      const document = await vscode.workspace.openTextDocument(uri);
-      await vscode.commands.executeCommand('vscode.openWith', uri, 'paraflow.editor', { preview: false });
-      await wait(() => api.modeStatus().uri === key && api.editorStatus().some((s: any) => s.uri === key && s.mounted),
-        'virtual editor mounted ' + authority);
-      await assert.rejects(api.testExternal(false), /Export|导出/);
-      assert.deepEqual(await api.testExternal(true), [], 'cancel leaves the original alone');
-      await assert.rejects(api.testExternal(true, uri), /local Markdown|本机 Markdown/);
-      await api.testEdit(key, '草稿', 0, 100);
-      if (authority === 'first') {
-        assert.deepEqual(await api.testExternal(true, out), [out.toString()]);
-      } else {
-        await assert.rejects(api.testExternal(true, out), /already exists|已经存在/);
+    // Match the local profile URI supplied by the desktop UI host over Remote SSH.
+    const storage = vscode.Uri.joinPath(root, 'mirror-test').with({ scheme: 'vscode-userdata' });
+    const sessions = new ExternalEditors(storage);
+    const local = new Set<string>();
+    try {
+      const out = vscode.Uri.joinPath(root, '导出 #1.md');
+      for (const authority of ['first', 'second']) {
+        const uri = vscode.Uri.parse(scheme + '://' + authority + '/same.md');
+        const key = uri.toString(), source = 'Virtual ' + authority + '\r\n';
+        files.set(key, Buffer.from(source));
+        const document = await vscode.workspace.openTextDocument(uri);
+        await vscode.commands.executeCommand('vscode.openWith', uri, 'paraflow.editor', { preview: false });
+        await wait(() => api.modeStatus().uri === key && api.editorStatus().some((s: any) => s.uri === key && s.mounted),
+          'virtual editor mounted ' + authority);
+        await assert.rejects(api.testExternal(false), /Export|导出/);
+        assert.deepEqual(await api.testExternal(true), [], 'cancel leaves the original alone');
+        await assert.rejects(api.testExternal(true, uri), /local Markdown|本机 Markdown/);
+        await api.testEdit(key, '草稿', 0, 100);
+        if (authority === 'first') {
+          assert.deepEqual(await api.testExternal(true, out), [out.toString()]);
+        } else {
+          await assert.rejects(api.testExternal(true, out), /already exists|已经存在/);
+        }
+        assert.equal(document.getText(), source + '草稿');
+        assert.equal(document.isDirty, true);
+        assert.equal(Buffer.from(read(uri)).toString(), source, 'export never saves the virtual file');
+        assert.equal(Buffer.from(await vscode.workspace.fs.readFile(out)).toString(), 'Virtual first\r\n草稿');
+        assert.equal(await document.save(), true);
+        assert.equal(Buffer.from(read(uri)).toString(), source + '草稿');
+        let mirror: vscode.Uri;
+        await sessions.open(document, async target => {
+          mirror = target;
+          assert.equal(target.scheme, 'file');
+          assert.ok(target.fsPath.startsWith(storage.fsPath));
+          assert.ok(!local.has(target.fsPath));
+          local.add(target.fsPath);
+          assert.equal(Buffer.from(await vscode.workspace.fs.readFile(target)).toString(), source + '草稿');
+          if (authority === 'first') {
+            // Type just as the SSH provider writes the external edit, before the save resolves.
+            duringWrite = async () => {
+              const edit = new vscode.WorkspaceEdit();
+              edit.insert(uri, document.positionAt(document.getText().length), '继续');
+              assert.ok(await vscode.workspace.applyEdit(edit));
+            };
+          }
+          await vscode.workspace.fs.writeFile(target, Buffer.from(source + '外部'));
+          return true;
+        });
+        await wait(() => Buffer.from(read(uri)).toString() === source + '外部', 'saved external edit via virtual provider');
+        if (authority === 'first') {
+          assert.equal(document.getText(), source + '外部继续');
+          assert.ok(await document.save());
+          await wait(async () => Buffer.from(await vscode.workspace.fs.readFile(mirror)).toString() === source + '外部继续',
+            'successive host edit refreshes the mirror without a false conflict');
+        }
+        assert.deepEqual(api.editorStatus().find((s:any) => s.uri === key).errors, []);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
       }
-      assert.equal(document.getText(), source + '草稿');
-      assert.equal(document.isDirty, true);
-      assert.equal(Buffer.from(read(uri)).toString(), source, 'export never saves the virtual file');
-      assert.equal(Buffer.from(await vscode.workspace.fs.readFile(out)).toString(), 'Virtual first\r\n草稿');
-      assert.equal(await document.save(), true);
-      assert.equal(Buffer.from(read(uri)).toString(), source + '草稿');
-      assert.deepEqual(api.editorStatus().find((s:any) => s.uri === key).errors, []);
-      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
-    }
+    } finally { sessions.dispose(); }
   } finally { provider.dispose(); changes.dispose(); }
-  console.log('VIRTUAL HOST PASS: custom editor, two authorities, cancellation, draft flush, exclusive copy and explicit save');
+  console.log('VIRTUAL HOST PASS: custom editor, two authorities, profile storage, draft flush, exclusive copy and overlapping saves');
 }
 
 export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: (f:()=>boolean|Promise<boolean>, label:string)=>Promise<void>) {
   const uri = vscode.Uri.joinPath(root,'settings.md'), key = uri.toString();
-  const source = 'Test text\n\n# Heading\n\n## Subheading\n\n- item\n';
+  const source = [
+    'Test text', '# Heading', '## Subheading', '- item', '> [!note] Note\n> Text',
+    '> [!tip] List\n> - First\n>   - Nested', '> [!note]- Folded\n> Hidden',
+    '> [!note] Table\n> > [!tip] Inner\n> > | A | B |\n> > |---|---|\n> > | 1 | 2 |',
+    '> [!note] Math\n> $$\n> x = 1\n> $$', '> [!note] Code\n> ~~~js\n> let x = 1\n> ~~~',
+  ].join('\n\n') + '\n';
   await vscode.workspace.fs.writeFile(uri, Buffer.from(source));
   const doc = await vscode.workspace.openTextDocument(uri);
   await vscode.commands.executeCommand('vscode.openWith',uri,'paraflow.editor');
@@ -76,6 +120,18 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
     if (mode === 'projected') assert.equal(state.blend, dark ? 'lighten' : 'darken');
     assert.equal(state.color, mode === 'projected' ? projected : native, JSON.stringify(state));
   }
+  function checkCallout(state: any, style: string) {
+    const { top, gap, ends } = state.callout, size = parseFloat(state.font);
+    assert.equal(state.callout.style, style);
+    assert.ok(Math.abs(top - size * .75) < .1 && gap > 0 && gap < top, JSON.stringify(state.callout));
+    const depths = [1, 1, 1, 2, 1, 1];
+    assert.equal(ends.length, depths.length, JSON.stringify(state.callout));
+    ends.forEach(([bottom, right]: number[], i: number) => {
+      // Code rows use transparent borders, rounded to physical pixels.
+      assert.ok(Math.abs(bottom - top * depths[i]) <= 1 && Math.abs(right - size * 1.25 * depths[i]) <= 1,
+        'Callout end ' + i + ' at ' + size + 'px: ' + JSON.stringify(state.callout));
+    });
+  }
   const prior = workbench.inspect('colorTheme')?.workspaceValue;
   try {
     await set('theme', 'github');
@@ -84,12 +140,18 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
       ['Default Light Modern', 'dark', 'dark'], ['Default Dark Modern', 'light', 'light'],
     ]) {
       await workbench.update('colorTheme', host, vscode.ConfigurationTarget.Workspace);
+      const style = choice === 'auto' ? 'default' : 'obsidian';
+      await set('editing.calloutStyle', style);
       await set('appearance.colorScheme', choice);
-      await wait(async () => { const s = await read(); return s.theme === 'github' && s.scheme === expected; }, host + ' ' + choice);
+      await wait(async () => {
+        const s = await read();
+        return s.theme === 'github' && s.scheme === expected && s.callout?.style === style;
+      }, host + ' ' + choice);
       const state = await read();
       assert.deepEqual(state.selection, { anchor: 1, head: 4 });
       await checkSelection('projected', expected);
       console.log('GITHUB PALETTE', host, choice, state.scheme, state.palette.join(' '));
+      checkCallout(state, style);
       assert.deepEqual(state.palette, expected === 'dark'
         ? ['#dadada', '#1c1c1c', '#58a6ff', '#333333', '#282828', '#b3b3b3', '#ff7b72']
         : ['#333333', '#ffffff', '#4183c4', '#dfe2e5', '#f8f8f8', '#777777', '#a626a4']);
@@ -134,7 +196,9 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
         const zoom = id === 'github' ? 120 : 80;
         await set('appearance.editorZoom', zoom);
         await wait(async () => (await read()).zoom === zoom / 100, id + ' zoom');
-        const sizes = (await read()).headings;
+        const scaled = await read();
+        checkCallout(scaled, 'obsidian');
+        const sizes = scaled.headings;
         for (const i of [0, 1]) {
           assert.ok(base[i] > 0 && Math.abs(sizes[i] - base[i] * zoom / 100) < 0.05,
             `${id} h${i+1} must scale once, got ${base[i]} → ${sizes[i]} at ${zoom}%`);
@@ -154,6 +218,7 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
   } finally {
     await workbench.update('colorTheme', prior, vscode.ConfigurationTarget.Workspace);
     await set('appearance.colorScheme');
+    await set('editing.calloutStyle');
     await set('theme');
   }
   await set('appearance.fontSize',21);

@@ -157,6 +157,7 @@ export function createMermaidLiveExtension(render: MermaidPreviewRenderer) {
           lists,
           first.ancestors,
           callouts,
+          to,
         );
         const widget = new MermaidPreview(
           codeBodyText(model, index),
@@ -213,7 +214,7 @@ export function createMermaidLiveExtension(render: MermaidPreviewRenderer) {
         backgroundRepeat: "no-repeat",
       },
       ".paraflow-mermaid-live": {
-        padding: "0 .5em 0 var(--paraflow-container-padding, .5em)",
+        padding: "0 var(--paraflow-card-right, .5em) var(--paraflow-card-bottom, 0px) var(--paraflow-container-padding, .5em)",
         border: 0,
         borderRadius: CODE_BLOCK_STYLE.radius,
         backgroundColor: "transparent",

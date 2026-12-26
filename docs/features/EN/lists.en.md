@@ -8,9 +8,9 @@ ParaFlow manages item creation, multi-level indentation, and clean exits for uno
 
 ## Use
 
-<video src="../assets/videos/list/edit-list.mp4" controls=""></video>
+![Indent and outdent list items, continue a numbered list and check off a task](../assets/videos/list/edit-list.gif)
 
-https://github.com/user-attachments/assets/25828932-86f3-48bc-a9c2-c63bbea87d48
+[Watch the video](../assets/videos/list/edit-list.mp4)
 
 In LivePreview, ParaFlow maintains list prefixes and indentation automatically; switch to SourceMode (`Ctrl + /`) whenever you want to edit raw list markers directly.
 

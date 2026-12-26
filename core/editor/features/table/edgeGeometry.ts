@@ -48,15 +48,17 @@ function inTableBand(
   );
 }
 
+// Two DOMRects can describe the same painted border with different subpixel coordinates.
+export const tableBorderTolerance = 1;
+
 function trackAt(
   tracks: readonly TableEdgeTrack[],
   coordinate: number,
   outerStart: number,
 ): TableEdgeTrack | undefined {
   if (coordinate <= outerStart) return tracks[0];
-  return tracks.find(
-    (track) => coordinate >= track.start && coordinate <= track.end,
-  );
+  const track = tracks.find((candidate) => coordinate <= candidate.end);
+  return track && coordinate >= track.start - tableBorderTolerance ? track : undefined;
 }
 export function tableEdgeHit(
   table: CellRect,
@@ -111,7 +113,7 @@ export function tableEdgeDestination(
     if (!validInterval(track.start, track.end)) return null;
     if (
       index > 0 &&
-      (tracks[index - 1].end !== track.start ||
+      (Math.abs(tracks[index - 1].end - track.start) > tableBorderTolerance ||
         tracks[index - 1].last + 1 !== track.first)
     )
       return null;

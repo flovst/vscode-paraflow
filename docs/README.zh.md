@@ -20,6 +20,6 @@
 
 ## 配置与试用
 
-打开 VS Code 设置并搜索 `@ext:flovst.paraflow`，或在编辑器标签右侧 `...` 更多菜单中选择 **ParaFlow: 打开 ParaFlow 设置**。全部 44 项设置分为 **外观**、**编辑与选择**、**表格与内容**、**源码视图**、**公式** 和 **状态栏** 六组。
+打开 VS Code 设置并搜索 `@ext:flovst.paraflow`，或在编辑器标签右侧 `...` 更多菜单中选择 **ParaFlow: 打开 ParaFlow 设置**。设置分为 **外观**、**编辑与选择**、**表格与内容**、**源码视图**、**公式** 和 **状态栏** 六组。[设置截图](features/assets/images/paraflow-settings.png)
 
 安装方式、默认编辑器设置与源码构建步骤见[项目 README](../README.zh.md)。

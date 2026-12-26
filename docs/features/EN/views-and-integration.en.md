@@ -10,9 +10,9 @@ ParaFlow provides three views inside a single VS Code tab while delegating file 
 
 ## Switching views and status bar menus
 
-<video src="../assets/videos/views/change-view.mp4" controls=""></video>
+![Switch views and change the word count to a character count](../assets/videos/views/change-view.gif)
 
-https://github.com/user-attachments/assets/b48af45b-4ee4-48ae-a4b4-5152c4fcc1cc
+[Watch the video](../assets/videos/views/change-view.mp4)
 
 When focus is inside the ParaFlow document canvas, two shortcuts switch across all six view transitions in milliseconds while preserving scroll position and caret selection:
 
@@ -43,11 +43,11 @@ Right-click a link or image to open it or copy its address. A code block offers 
 
 ## Full-source search and clipboard paste
 
-<video src="../assets/videos/views/search-and-themes.mp4" controls=""></video>
+![Find text in a folded callout, switch to Newsprint and Night, then return to GitHub](../assets/videos/views/search-and-themes.gif)
 
-https://github.com/user-attachments/assets/ebd2875d-343d-4358-8c57-26550d7a30d4
+[Watch the video](../assets/videos/views/search-and-themes.mp4)
 
-- **Full-source search (`Ctrl + F`):** searches the complete underlying Markdown source across all three views (with regex, case sensitivity, and replace in editable views). Matches locate offscreen content in long files, hidden comments, folded Callouts (auto-expanded on navigation), and Markdown/HTML tables (temporarily revealing matched table source and restoring the rendered table afterward).
+- Press `Ctrl+F` to search the Markdown source and `Enter` to jump to a match. You can match case, use regular expressions and replace text in editable views. All three views include comments, folded callouts and tables in the search. A table shows its source while a match is active and returns to preview when you move on.
 - **Copy and paste:** LivePreview defaults to `smart` paste to preserve rich text and Markdown structure, whereas SourceMode defaults to `exact` plain-text paste; each view can be configured independently.
 
 ## Native file sync, input safety, and external open
@@ -56,7 +56,10 @@ https://github.com/user-attachments/assets/ebd2875d-343d-4358-8c57-26550d7a30d4
   ![Set ParaFlow as default Markdown editor](../assets/images/default-editor-picker.png)
 - Use `Ctrl + S` to save, `Ctrl + Z` to undo and `Ctrl + Y` or `Ctrl + Shift + Z` to redo. ParaFlow follows `files.autoSave`. If a file changes elsewhere while you edit it, compare the draft with the file or save a copy of the draft.
 - **Unfinished IME recovery:** if a window closes mid-composition before the OS emits `compositionend`, pending preedit text and the starting source snapshot are saved to workspace storage (`pending-input`). Reopening the file offers **ParaFlow: Recover Unfinished Input** so you can inspect or copy the pending text without corrupting the Markdown file.
-- **Open in System Default Application** (`Ctrl + Shift + O`) waits for pending input, saves a modified local Markdown document, then opens it in the associated app.
+- **Open in System Default Application** (`Ctrl + Shift + O`) saves the current Markdown file. In a trusted Remote SSH workspace, saving in the local app updates the remote note. If both copies change, compare them and choose which one to keep.
+  - The note opens first. Referenced workspace attachments download in the background, up to 10 MB per file by default. Adjust `paraflow.external.maxAttachmentMB` and `paraflow.external.attachmentTypes` in Settings.
+  - New files linked beside the local copy use the [attachment settings](inline-and-media.en.md#attachments) when uploaded. ParaFlow keeps local edits during a disconnect and retries while the window is open. After restarting, use the shortcut again to resume.
+  - If both copies of an attachment change, ParaFlow keeps both versions for manual comparison.
 - **Export Local Markdown Copy and Open** works from the local extension host for local, remote and virtual documents. Choose a new filename from the tab's `...` menu. The UTF-8 copy includes unsaved edits. Export leaves the original and existing files untouched and omits attachments. Cancel the picker to skip creating a copy.
 
 ## Settings

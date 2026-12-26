@@ -165,19 +165,33 @@ export class ModeStatus {
     this.refresh();
   }
   remove(panel: vscode.WebviewPanel) { this.pendingMenus.delete(panel); this.panels.delete(panel); this.refresh(); }
-  refresh() {
-    this.updates.fire();
+  setFocus(panel: vscode.WebviewPanel, focused: boolean, format: boolean) {
+    const state = this.panels.get(panel);
+    if (!state) return;
+    state.contentFocus = focused;
+    state.formatFocus = focused && format;
+    // Pressing a native hover link blurs the Webview. Replacing its tooltip
+    // before mouseup would remove the link that received the press.
+    this.refreshContext();
+  }
+  private refreshContext() {
     const active = this.active(); const state = active?.panel && this.panels.get(active.panel);
-    if (!active || !this.pendingMenus.has(active.panel)) this.pendingMenus.clear();
     const formatFocus = !!state?.formatFocus && state.mode !== 'ReadingView';
-    const context = `${!!active}|${active?.mode === 'SourceMode'}|${!!state?.contentFocus}|${formatFocus}`;
+    const context = `${!!active}|${active?.mode}|${!!state?.contentFocus}|${formatFocus}`;
     if (context !== this.lastContext) {
       this.lastContext = context;
       void vscode.commands.executeCommand('setContext', 'paraflow.active', !!active);
+      void vscode.commands.executeCommand('setContext', 'paraflow.readingActive', active?.mode === 'ReadingView');
       void vscode.commands.executeCommand('setContext', 'paraflow.sourceActive', active?.mode === 'SourceMode');
       void vscode.commands.executeCommand('setContext', 'paraflow.contentFocus', !!state && state.contentFocus);
       void vscode.commands.executeCommand('setContext', 'paraflow.formatFocus', formatFocus);
     }
+    return active;
+  }
+  refresh() {
+    this.updates.fire();
+    const active = this.refreshContext();
+    if (!active || !this.pendingMenus.has(active.panel)) this.pendingMenus.clear();
     this.changed();
     if (!active) { this.counts.cancel(); this.modeBar.hide(); this.countBar.hide(); return; }
     const config = vscode.workspace.getConfiguration('paraflow');

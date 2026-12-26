@@ -12,6 +12,14 @@ export async function testModes(api: any, root: vscode.Uri, waitFor: (f: () => b
  await waitFor(()=>api.modeStatus().formatFocus===false,'table editing leaves heading bindings inactive');
  await api.testDocument(uri.toString(),{position:3});
  await waitFor(()=>api.modeStatus().formatFocus===true,'body enables formatting keys');
+ const beforeBlur=api.modeStatus();
+ await vscode.commands.executeCommand('workbench.action.focusStatusBar');
+ await waitFor(()=>api.modeStatus().formatFocus===false,'native status bar takes focus');
+ const blurred=api.modeStatus();
+ assert.strictEqual(blurred.modeHover,beforeBlur.modeHover,'mode link survives focus transfer before mouseup');
+ assert.strictEqual(blurred.statisticsHover,beforeBlur.statisticsHover,'statistics link survives focus transfer before mouseup');
+ await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+ await waitFor(()=>api.modeStatus().formatFocus===true,'editor regains formatting shortcuts');
  const initialStats=api.modeStatus().statistics; const initialVersion=doc.version;
  for (const [command, mode] of [['toggleReading','ReadingView'],['toggleReading','LivePreview'],['toggleSource','SourceMode'],['toggleReading','ReadingView'],['toggleSource','SourceMode'],['toggleSource','LivePreview']]) {
    const start=performance.now();
