@@ -1,6 +1,6 @@
 import { Facet, type EditorState } from "@codemirror/state";
 import { tableContext } from "./context";
-import { editorSearchReveal } from "../../codeMirrorSearch";
+import { editorSearchReveal } from "../../searchReveal";
 import { listContext } from "../structuredList/context";
 import { listFoldAnchors, listFoldRange } from "../structuredList/folding";
 import { htmlTableContext } from "./htmlContext";

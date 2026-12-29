@@ -2,7 +2,7 @@
 
 [Documentation](../../README.md) · [中文](../zh-CN/math.zh.md)
 
-ParaFlow renders inline and display math offline with bundled KaTeX styles and fonts. Colors and sizing follow the [content theme](themes.en.md).
+ParaFlow renders math offline with KaTeX by default. Set `paraflow.math.engine` to `mathjax` to use MathJax in both previews. Colors and sizing follow the [content theme](themes.en.md).
 
 ## Use
 
@@ -18,6 +18,7 @@ In VS Code Settings, search for `@ext:flovst.paraflow` and select **Math**.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
+| `paraflow.math.engine` | `katex` | Use KaTeX or MathJax (`mathjax`). |
 | `paraflow.math.extendedCommands` | `true` | Enables shortcuts such as `\Q` for `\mathbb{Q}`. |
 | `paraflow.math.documentMacros` | `true` | Makes macros available to later formulas in the same file and loads workspace macros in trusted folders. |
 | `paraflow.math.numbering` | `ams` | `ams` numbers environments such as `equation` and `align`. Choose `all` to include ordinary display blocks or `none` to keep only manual tags. |
@@ -43,7 +44,7 @@ The first formula defines `\vect` for later use. Here `\eqref{norm}` shows **(1)
 
 With document macros enabled, each trusted workspace folder uses its own `.vscode/paraflow/preamble.sty`. In the Command Palette (`Ctrl+Shift+P`), search for **ParaFlow**.
 
-1. Run **Open Workspace Math Macros (preamble.sty)** to open or create the UTF-8 file. Include only KaTeX macro definitions, such as `\newcommand{\setof}[1]{\left\{#1\right\}}`.
+1. Run **Open Workspace Math Macros (preamble.sty)** to open or create the UTF-8 file. Include only macro definitions, such as `\newcommand{\setof}[1]{\left\{#1\right\}}`.
 2. Save the file and run **Reload Workspace Math Macros** after each manual edit. Try `$\setof{a,b}$` in a Markdown file in that folder.
 3. To move definitions between folders, use **Export Workspace Math Macros** and **Import Workspace Math Macros**. A successful import applies immediately. Export copies only the saved macro file.
 

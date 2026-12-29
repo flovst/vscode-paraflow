@@ -7,7 +7,11 @@
 !assets/icon.png
 !dist/extension.cjs
 !dist/editor-core.js
+!dist/mathjax.js
 !dist/mermaid.js
+!dist/graphviz.js
+!dist/echarts.js
+!dist/abc.js
 !dist/webview.js
 !dist/webview.css
 !dist/THIRD-PARTY-NOTICES.txt

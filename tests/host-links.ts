@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import assert from 'node:assert/strict';
+import { SourceNavigation } from '../src/extension/navigation';
 
 export async function testLinks(api: any, root: vscode.Uri, waitFor: (f: () => boolean | Promise<boolean>, name: string) => Promise<void>) {
   const source = vscode.Uri.joinPath(root, 'reading-links.md');
@@ -18,6 +19,49 @@ export async function testLinks(api: any, root: vscode.Uri, waitFor: (f: () => b
   await vscode.workspace.fs.writeFile(target, Buffer.from(destination));
   const key = source.toString();
   const mounted = (uri: string) => api.editorStatus().find((s: any) => s.uri === uri && s.mounted);
+  // Exercise the ordinary (non-proposed) command path on a real native search selection.
+  const hitFile = vscode.Uri.joinPath(root, 'native-search.markdown');
+  const hitText = '# Search\r\n\r\n' + pad.replaceAll('\n', '\r\n') + '中文💡 [Repeat](Repeat.md) **Repeat**\r\n';
+  await vscode.workspace.fs.writeFile(hitFile, Buffer.from(hitText));
+  const native = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(hitFile), { preview: false });
+  const start = hitText.indexOf('Repeat.md');
+  native.selection = new vscode.Selection(native.document.positionAt(start), native.document.positionAt(start + 6));
+  const hitKey = hitFile.toString(), offset = hitText.replaceAll('\r\n', '\n').indexOf('Repeat.md');
+  // Replay a cold panel and a cancelled preview without requiring a proposed API in the VSIX.
+  const posts: any[] = [], state = { mounted: false };
+  const navigation = new SourceNavigation(native.document, { postMessage: async m => posts.push(m) > 0 }, state);
+  const token = new vscode.CancellationTokenSource();
+  const backwards = new vscode.Selection(native.selection.end, native.selection.start);
+  navigation.revealRange(native.selection, {}, token.token);
+  navigation.revealRange(backwards, { selection: backwards, preserveFocus: true }, token.token);
+  assert.equal(posts.length, 0);
+  state.mounted = true;
+  navigation.mounted();
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].preserveFocus, true);
+  assert.deepEqual(posts[0].selection, { anchor: offset + 6, head: offset });
+  navigation.update({ selection: posts[0].selection });
+  assert.ok(navigation.selection?.isEqual(backwards));
+  const saved = navigation.captureViewState();
+  navigation.revealRange(native.selection, {}, token.token);
+  assert.equal(posts[1].preview, offset);
+  assert.equal(posts[1].selection, undefined);
+  token.cancel();
+  navigation.restoreViewState(saved, token.token);
+  assert.equal(posts.length, 2, 'cancelled restore does not change the panel');
+  navigation.dispose();
+  token.dispose();
+  await vscode.commands.executeCommand('paraflow.live');
+  await waitFor(() => api.modeStatus().uri === hitKey && !!mounted(hitKey), 'native result opens LivePreview');
+  await waitFor(async () => {
+    const { selection, visibleHit } = JSON.parse(await api.testDocument(hitKey));
+    return selection.anchor === offset && selection.head === offset + 6 && visibleHit === 'Repeat';
+  }, 'selection in hidden link destination survives CRLF and emoji');
+  assert.equal(native.document.isDirty, false);
+  assert.equal(Buffer.from(await vscode.workspace.fs.readFile(hitFile)).toString(), hitText);
+  assert.deepEqual(mounted(hitKey).errors, []);
+  await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  console.log('FIND HOST PASS: native Markdown selection opens at the exact LF offsets.');
   await vscode.commands.executeCommand('vscode.openWith', source, 'paraflow.editor', { preview: false });
   await waitFor(() => api.modeStatus().uri === key && !!mounted(key), 'link source mounted');
   const sourcePanel = mounted(key);
@@ -36,6 +80,10 @@ export async function testLinks(api: any, root: vscode.Uri, waitFor: (f: () => b
   console.log('LINKS LIVE PASS: Webview Ctrl+click events reach spaced, duplicate and Chinese headings.');
   await vscode.commands.executeCommand('paraflow.reading');
   await waitFor(() => api.modeStatus().mode === 'ReadingView', 'link source in reading mode');
+  const anchor = text.indexOf('A%20B');
+  const hidden = JSON.parse(await api.testDocument(key, { sourceMatch: { anchor, head: anchor + 5 } }));
+  assert.equal(hidden.visibleHit, 'A%20B');
+  assert.equal(hidden.excerptBelowText, true, 'reading excerpt leaves the article visible and clickable');
   const click = async (label: string, id?: string) =>
     JSON.parse(await api.testDocument(key, { link: { label, id } }));
   for (const [label, id] of [

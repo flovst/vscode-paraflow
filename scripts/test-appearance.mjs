@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { strToU8, zipSync } from 'fflate';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
@@ -111,6 +113,64 @@ for(const source of ['![alt](image.png)\n\nAfter','Before\n\n![alt](image.png)',
  assert.equal(session.snapshot().text,source);
  binding.destroy();
 }
+// Import the same in-memory ZIP that the extension consumes. Invalid entries must
+// fail before the catalog or the active theme can change.
+const pkg = await build({ entryPoints:['src/extension/theme-package.ts'], bundle:true,
+  platform:'node', format:'cjs', write:false });
+const mod = {exports:{}};
+new Function('module','require',pkg.outputFiles[0].text)(mod,createRequire(import.meta.url));
+const archive = files => zipSync(Object.fromEntries(Object.entries(files).map(([p,v])=>[p,strToU8(v)])));
+const parse = files => mod.exports.unpackTheme(archive(files),'Mint');
+const mint = parse({
+  'Mint/theme.json': JSON.stringify({schemaVersion:1,id:'mint',name:'Mint',colorScheme:'adaptive'}),
+  'Mint/theme.css': ':root{--bg-color:#ecfffa;color:#202020} body.theme-dark{color:#eeeeee} #write h1{color:#006644} @font-face{font-family:Mint;src:url("./assets/a%20b.woff2")}',
+  'Mint/assets/a b.woff2':'sample',
+  'Mint/overrides.css': 'h2{color:green}',
+});
+assert.match(mint.css,/--paraflow-background:#ecfffa/);
+assert.match(mint.css,/--paraflow-foreground:#202020/);
+assert.match(mint.css,/data-paraflow-color-scheme="dark"/);
+assert.match(mint.css,/\.paraflow-heading-1/);
+assert.match(mint.css,/data:font\/woff2;base64,c2FtcGxl/);
+assert.match(mint.css,/\.paraflow-heading-2/);
+assert.equal(parse({'mint.css':'#write{color:red}'}).name,'Mint');
+const collection = {
+  'Bundle/theme.json': JSON.stringify({schemaVersion:1,type:'package',id:'pair',name:'Pair',themes:['day','night']}),
+  'Bundle/assets/open.woff2':'sample',
+  'Bundle/day/theme.json':JSON.stringify({id:'day',name:'Day',colorScheme:'light'}),
+  'Bundle/day/theme.css':'@font-face{font-family:Open;src:url("../assets/open.woff2")} body[data-paraflow-theme="day"] .markdown-reading-view, body[data-paraflow-theme="day"] .markdown-source-view.mod-cm6.is-live-preview:not(:is(.cm-table-widget *)){--paraflow-content-color:#171717;--paraflow-content-font:Open}',
+  'Bundle/night/theme.json':JSON.stringify({id:'night',name:'Night',colorScheme:'dark'}),
+  'Bundle/night/theme.css':'body{background-color:#171717}',
+  'Bundle/source/day/theme.json':'unused source',
+};
+const day = parse(collection);
+assert.deepEqual(day.themes.map(info=>info.name),['Day','Night']);
+assert.match(day.css,/data:font\/woff2;base64,c2FtcGxl/);
+assert.match(day.css,/:root\{[^}]*--paraflow-foreground:#171717/);
+assert.match(day.css,/--paraflow-font-family:Open/);
+const night = mod.exports.unpackTheme(archive(collection),'Mint',1);
+assert.equal(night.scheme,'dark');
+assert.match(night.css,/--paraflow-background:#171717/);
+for(const path of ['../day/hidden.png','../../outside.png','../assets/../day/hidden.png','../assets/missing.png']){
+  assert.throws(()=>parse({...collection,'Bundle/day/hidden.png':'unused','Bundle/night/theme.css':'p{background:url('+path+')}'}),/resource|path/i);
+}
+assert.throws(()=>parse({...collection,'Bundle/night/theme.json':collection['Bundle/day/theme.json']}),/theme id/);
+for (const path of ['../a','./a','a/../b','/absolute','a\\b','C:/outside','aux.txt','THEME.css']) {
+  assert.throws(()=>parse({'theme.css':'a{color:red}',[path]:'x'}),/path/i,path);
+}
+for (const rule of ['h2{color:red','h2{color:var(--accent}', '@import "remote.css";','body{--img:url(https://example.org/a.png)}',
+  'p{background:url(%2e%2e/x.png)}','p{background:url(x.png)}','p{background:image-set("https://example.org/x.png" 2x)}',
+  'p{background:\\75rl(https://example.org/x.png)}','@font-face{src:url(file:///a.woff2)}']) {
+  assert.throws(()=>parse({'theme.css':rule}),undefined,rule);
+}
+assert.throws(()=>parse({'theme.json':'{"name":"Empty"}','unrelated.css':'*{color:blue}'}),/theme.css/);
+assert.throws(()=>parse({'theme.css':'a{color:red}','overrides.css':'a{background:url(missing.png)}'}),/resource/);
+core.configureAppearance('custom', {'appearance.themeCSS':mint.css,'appearance.themeScheme':mint.scheme,'host.dark':true});
+assert.equal(w.document.documentElement.dataset.paraflowColorScheme,'dark');
+assert.equal(w.document.getElementById('paraflow-imported-theme').textContent,mint.css);
+core.configureAppearance('github');
+assert.equal(w.document.getElementById('paraflow-imported-theme'),null);
+
 const fontCSS=await fs.readFile('dist/themes/fonts.css','utf8');
 for(const match of fontCSS.matchAll(/url\(["']?([^\)"']+)/g)){
  if(match[1].startsWith('data:'))continue;

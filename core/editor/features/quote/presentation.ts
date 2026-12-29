@@ -1,3 +1,4 @@
+import { searchableDecorations } from "../../searchReveal";
 import {
   StateField,
   type EditorState,
@@ -218,7 +219,7 @@ const presentation = StateField.define<DecorationSet>({
       ? decorations(transaction.state)
       : value;
   },
-  provide: (field) => EditorView.decorations.from(field),
+  provide: (field) => searchableDecorations(field, (value) => value),
 });
 
 export function createQuotePresentationExtension(): Extension {

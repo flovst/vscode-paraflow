@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from 'fflate';
 import { ExternalEditors } from '../src/extension/remote-external';
 import { openMarkdown } from '../src/extension/external';
 import * as vscode from 'vscode';
@@ -16,11 +17,17 @@ async function testVirtualEditors(api: any, root: vscode.Uri, wait: (f:()=>boole
   };
   const unsupported = () => { throw vscode.FileSystemError.NoPermissions(); };
   let duringWrite: (() => Promise<void>) | undefined;
+  let finishRead: (() => void) | undefined;
+  let assetReads = 0;
   const provider = vscode.workspace.registerFileSystemProvider(scheme, {
     onDidChangeFile: changes.event,
     watch: () => new vscode.Disposable(() => {}),
     stat: uri => ({ type: vscode.FileType.File, ctime: 1, mtime: 1, size: read(uri).length }),
-    readFile: read,
+    readFile: async uri => {
+      if (uri.path === '/slow.txt' && ++assetReads === 1)
+        await new Promise<void>(resolve => { finishRead = resolve; });
+      return read(uri);
+    },
     writeFile: async (uri, bytes) => {
       const edit = duringWrite;
       duringWrite = undefined;
@@ -84,6 +91,19 @@ async function testVirtualEditors(api: any, root: vscode.Uri, wait: (f:()=>boole
           assert.ok(await document.save());
           await wait(async () => Buffer.from(await vscode.workspace.fs.readFile(mirror)).toString() === source + '外部继续',
             'successive host edit refreshes the mirror without a false conflict');
+        } else {
+          const link = '[slow](slow.txt)';
+          files.set(uri.with({path:'/slow.txt'}).toString(), Buffer.from('payload'));
+          await vscode.workspace.fs.writeFile(mirror!, Buffer.from(link));
+          try {
+            await wait(() => !!finishRead, 'attachment read started');
+            await vscode.workspace.fs.writeFile(mirror!, Buffer.from(link + ' edit'));
+            await wait(() => Buffer.from(read(uri)).toString() === link + ' edit', 'text saved before the attachment finishes');
+          } finally { finishRead?.(); }
+          const asset = vscode.Uri.joinPath(mirror!, '..', 'slow.txt');
+          await wait(async () => vscode.workspace.fs.readFile(asset).then(data => Buffer.from(data).toString() === 'payload', () => false),
+            'in-flight download preserved after saving');
+          assert.equal(assetReads, 1);
         }
         assert.deepEqual(api.editorStatus().find((s:any) => s.uri === key).errors, []);
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
@@ -179,6 +199,37 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
     assert.equal(vscode.workspace.getConfiguration('paraflow', uri).get('appearance.colorScheme'), 'light');
     await vscode.window.tabGroups.close(themeTab()!, true);
     await wait(async () => (await read()).scheme === 'light', 'cancel restores the previous scheme');
+    const input = vscode.Uri.joinPath(root, 'Mint.zip'), exported = vscode.Uri.joinPath(root, 'Exported.zip');
+    const zip = zipSync({
+      'theme.json': strToU8(JSON.stringify({ name: 'Pair', type: 'package', schemaVersion: 1, themes: ['mint','coal'] })),
+      'mint/theme.json': strToU8(JSON.stringify({ id: 'mint', name: 'Mint', colorScheme: 'adaptive' })),
+      'mint/theme.css': strToU8('body{color:#114433;background-color:#eefff8} body.theme-dark {color:#ffcc99} h1{color:#008855}'),
+      'coal/theme.json': strToU8(JSON.stringify({ id: 'coal', name: 'Coal', colorScheme: 'dark' })),
+      'coal/theme.css': strToU8('body[data-paraflow-theme="coal"] .markdown-reading-view,body[data-paraflow-theme="coal"] .markdown-source-view.mod-cm6.is-live-preview{--paraflow-content-color:#cceeff;--paraflow-content-background:#181818}'),
+    });
+    await vscode.workspace.fs.writeFile(input, zip);
+    const [themeId, coal] = await api.testTheme(input, exported);
+    assert.ok(coal && themeId !== coal);
+    assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(exported)), Buffer.from(zip));
+    assert.equal((await read()).theme, 'github', 'import keeps current theme');
+    await set('appearance.customTheme', themeId);
+    await set('theme', 'custom');
+    for (const [choice, ink] of [['light', '#114433'], ['dark', '#ffcc99']]) {
+      await set('appearance.colorScheme', choice);
+      await wait(async () => {
+        const state = await read();
+        return state.theme === 'custom' && state.scheme === choice && state.palette[0] === ink;
+      }, 'imported theme ' + choice);
+    }
+    assert.deepEqual((await read()).selection, { anchor: 1, head: 4 });
+    await set('appearance.customTheme', coal);
+    await set('appearance.colorScheme', 'light');
+    await wait(async () => {
+      const state = await read();
+      return state.theme === 'custom' && state.scheme === 'dark' && state.palette[0] === '#cceeff';
+    }, 'second theme in a ZIP retains its own palette');
+    await set('theme', 'github');
+    await set('appearance.customTheme');
     await set('appearance.colorScheme', 'auto');
     for (const id of ['newsprint', 'pixyll', 'whitey', 'github']) {
       await set('theme', id);
@@ -207,6 +258,50 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
         await wait(async () => (await read()).zoom === 1, id + ' zoom reset');
       }
     }
+    const snippets = api.testSnippets;
+    const directory = vscode.Uri.joinPath(root, '.vscode', 'paraflow', 'snippets');
+    const file = vscode.Uri.joinPath(directory, 'A.css'), second = vscode.Uri.joinPath(directory, 'B.css');
+    const toggle = (name: string, enabled: boolean) => snippets.action(uri, 'toggle', name, enabled);
+    await vscode.workspace.fs.createDirectory(directory);
+    await vscode.workspace.fs.writeFile(file, Buffer.from(':root{--paraflow-accent:#226644}'));
+    await vscode.workspace.fs.writeFile(second, Buffer.from('body.theme-dark{--paraflow-foreground:#114433} body.theme-light{--paraflow-foreground:#663322}'));
+    await snippets.action(uri, 'refresh');
+    assert.deepEqual(snippets.list(uri).map((f: any) => [f.name, f.enabled]), [['A.css', false], ['B.css', false]]);
+    await toggle('A.css', true);
+    await toggle('B.css', true);
+    const palette = async (index: number, value: string) => (await read()).palette[index] === value;
+    await wait(async () => await palette(2, '#226644') && await palette(0, '#114433'), 'both snippets apply');
+    await set('theme', 'vscode');
+    await wait(async () => (await read()).theme === 'vscode' && await palette(0, '#114433'), 'snippet uses native dark colors');
+    await workbench.update('colorTheme', 'Default Light Modern', vscode.ConfigurationTarget.Workspace);
+    await wait(() => palette(0, '#663322'), 'snippet follows native light colors');
+    await toggle('B.css', false);
+    await wait(async () => await palette(2, '#226644') && !await palette(0, '#663322'), 'independent snippet toggles');
+    const other = vscode.workspace.workspaceFolders?.find(folder => folder.uri.toString() !== root.toString());
+    if (other) {
+      const otherDir = vscode.Uri.joinPath(other.uri, '.vscode', 'paraflow', 'snippets');
+      const otherNote = vscode.Uri.joinPath(other.uri, 'settings.md');
+      await vscode.workspace.fs.createDirectory(otherDir);
+      await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(otherDir, 'A.css'), Buffer.from(':root{--paraflow-accent:red}'));
+      snippets.list(otherNote);
+      await snippets.action(otherNote, 'refresh');
+      assert.equal(snippets.list(otherNote)[0].enabled, false);
+      assert.equal(snippets.list(uri)[0].enabled, true);
+    }
+    const css = await vscode.workspace.openTextDocument(file);
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(file, new vscode.Range(css.positionAt(0), css.positionAt(css.getText().length)), ':root{--paraflow-accent:#883344}');
+    assert.ok(await vscode.workspace.applyEdit(edit));
+    assert.ok(await css.save());
+    await wait(() => palette(2, '#883344'), 'save refreshes the active stylesheet');
+    await vscode.workspace.fs.writeFile(file, Buffer.from('@import "outside.css";'));
+    await snippets.action(uri, 'refresh');
+    assert.match(snippets.list(uri)[0].error, /@import/);
+    assert.ok(await palette(2, '#883344'), 'an invalid save preserves the last usable style');
+    await toggle('A.css', false);
+    await wait(async () => !await palette(2, '#883344'), 'disable clears the old style');
+    assert.equal(snippets.list(vscode.Uri.parse('untitled:example.md')), undefined);
+    console.log('CSS SNIPPETS PASS', other ? 'two roots' : 'one root');
     console.log('THEME FOLLOW PASS: GitHub, Newsprint, Pixyll and Whitey, including mixed host and content selection colors.');
     await set('appearance.colorScheme', 'light');
     await set('theme', 'night');
@@ -256,21 +351,28 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
 }
 
 export async function stress(api:any, root:vscode.Uri) {
-  const source=Array.from({length:100000},(_,i)=>'Paragraph '+i).join('\n');
+  // Exercise fresh Webviews without retaining many large documents.
+  const cycle = process.env.PARAFLOW_STRESS === 'cycle';
+  const count = cycle ? 32 : 3;
+  const source=Array.from({length:cycle ? 50 : 100000},(_,i)=>'Paragraph '+i).join('\n');
   const memory=()=>Math.round(process.memoryUsage().rss/1048576);
   console.log('STRESS initial host RSS MiB',memory());
-  for(let i=1;i<=3;i++){
+  for(let i=1;i<=count;i++){
     const uri=vscode.Uri.joinPath(root,'stress-'+i+'.md'), key=uri.toString();
     await vscode.workspace.fs.writeFile(uri,Buffer.from(source));
     const start=performance.now();
     await vscode.commands.executeCommand('vscode.openWith',uri,'paraflow.editor', {preview:false});
     const current=()=>api.editorStatus().find((s:any)=>s.uri===key);
-    while (!current()?.mounted && !current()?.errors.length && performance.now()-start<90000)
+    while (!current()?.mounted && !current()?.errors.length && performance.now()-start<(cycle ? 15000 : 90000))
       await new Promise(resolve=>setTimeout(resolve,100));
     assert.ok(current()?.mounted,JSON.stringify(current()));
     const data=JSON.parse(await api.testDocument(key,{settings:true}));
     assert.equal(data.length,source.length);
     assert.deepEqual(current().errors,[]);
     console.log('STRESS',JSON.stringify({tabs:i,panels:api.editorStatus().length,ms:Math.round(performance.now()-start),hostRSSMiB:memory(),webHeap:data.memory,length:data.length}));
+    if (cycle) {
+      assert.equal(api.modeStatus().uri, key);
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    }
   }
 }

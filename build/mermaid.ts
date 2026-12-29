@@ -1,9 +1,11 @@
-import type { MermaidPreviewRenderer } from '../core/editor/mermaidPreview';
+import type { DiagramRenderer, DiagramKind } from '../core/editor/mermaidPreview';
 
-async function loadRenderer(): Promise<MermaidPreviewRenderer> {
+import type { StageRenderer } from './diagram-stage';
+
+async function loadRenderer(kind: DiagramKind): Promise<StageRenderer> {
   // Only the parent Webview has VS Code's local resource service worker.
-  const response = await fetch(document.body.dataset.mermaid!);
-  if (!response.ok) throw new Error('Could not load Mermaid: ' + response.status);
+  const response = await fetch(new URL(kind + '.js', document.body.dataset.mermaid!));
+  if (!response.ok) throw new Error('Could not load ' + kind + ': ' + response.status);
   const source = await response.text();
   const stage = document.createElement('iframe');
   stage.tabIndex = -1;
@@ -18,7 +20,7 @@ async function loadRenderer(): Promise<MermaidPreviewRenderer> {
     script.textContent = source;
     doc.head.append(script);
     script.remove();
-    const runtime = stage.contentWindow as Window & { ParaFlowDiagrams: { render: MermaidPreviewRenderer } };
+    const runtime = stage.contentWindow as Window & { ParaFlowDiagrams: { render: StageRenderer } };
     return runtime.ParaFlowDiagrams.render;
   } catch (error) {
     stage.remove();
@@ -26,22 +28,22 @@ async function loadRenderer(): Promise<MermaidPreviewRenderer> {
   }
 }
 
-// Mermaid's theme and rendering document are shared. Serialize draws and
-// coalesce matching requests from the live and reading views.
-let renderer: Promise<MermaidPreviewRenderer> | undefined;
+// Each engine is loaded on first use. Both views share one cache per Webview.
+const renderers = new Map<DiagramKind, Promise<StageRenderer>>();
 let pending = Promise.resolve();
 const cache = new Map<string, Promise<string | null>>();
-export const renderMermaid: MermaidPreviewRenderer = (source, dark) => {
-  const key = (dark ? 'D' : 'L') + source;
+export const renderDiagram: DiagramRenderer = (source, dark, kind) => {
+  const key = kind + (dark ? ':D:' : ':L:') + source;
   const cached = cache.get(key);
   if (cached) return cached;
   const result = pending.then(async () => {
-    const render = await (renderer ??= loadRenderer());
+    if (!renderers.has(kind)) renderers.set(kind, loadRenderer(kind));
+    const render = await renderers.get(kind)!;
     return render(source, dark);
   }).catch(error => {
-    renderer = undefined;
+    renderers.delete(kind);
     cache.delete(key);
-    console.warn('ParaFlow Mermaid', error);
+    console.warn('ParaFlow ' + kind, error);
     if (document.body.dataset.testDriver === 'true') document.body.dataset.mermaidError = String(error);
     return null;
   });

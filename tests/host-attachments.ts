@@ -62,5 +62,33 @@ export async function testAttachments(api: any, root: vscode.Uri, waitFor: (f: (
   assert.ok(await vscode.workspace.applyEdit(move));
   await waitFor(async () => Buffer.from(await vscode.workspace.fs.readFile(renamed)).toString().includes('./新名称.assets/图.png'), 'renamed links');
   assert.equal((await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(root, '新名称.assets'))).length, 5);
-  console.log('ATTACHMENTS HOST PASS: repeated paste, drop, collisions, undo/redo, reading, reopening and rename.');
+  const path = (leaf: string) => vscode.Uri.joinPath(root, leaf);
+  const contents = async (uri: vscode.Uri) => Buffer.from(await vscode.workspace.fs.readFile(uri)).toString();
+  const put = (leaf: string, text: string) => vscode.workspace.fs.writeFile(path(leaf), Buffer.from(text));
+  const rename = async (from: string, to: string) => {
+    const edit = new vscode.WorkspaceEdit();
+    edit.renameFile(path(from), path(to));
+    assert.ok(await vscode.workspace.applyEdit(edit));
+  };
+  const shared = '![图](./新名称.assets/图.png#part "title")';
+  await put('outside.md', shared + '\n\n`' + shared + '`');
+  await put('shared.txt', 'shared');
+  await put('sub/taken.assets/图.png', 'preserve');
+  await put('sub/inside.md', '[file](../shared.txt)');
+  await rename('新名称.md', 'sub/taken.md');
+  await waitFor(async () => (await contents(path('outside.md'))).includes('sub/taken.assets%201/图.png'), 'external reference after collision');
+  assert.equal(await contents(path('sub/taken.assets/图.png')), 'preserve');
+  assert.ok((await contents(path('sub/taken.md'))).includes('./taken.assets%201/图.png'));
+  assert.equal((await vscode.workspace.fs.readDirectory(path('sub/taken.assets 1'))).length, 5);
+  await vscode.workspace.fs.createDirectory(path('nested'));
+  await rename('sub', 'nested/new');
+  await waitFor(async () => (await contents(path('nested/new/inside.md'))).includes('../../shared.txt') &&
+    (await contents(path('outside.md'))).includes('nested/new/'), 'folder move updates inbound and outbound references');
+  assert.equal(await contents(path('outside.md')), shared.replace('新名称.assets', 'nested/new/taken.assets%201') + '\n\n`' + shared + '`');
+  assert.ok((await contents(path('nested/new/taken.md'))).includes('./taken.assets%201/图.png'));
+  await rename('nested/new/taken.md', 'restored.md');
+  await waitFor(async () => (await contents(path('outside.md'))).includes('./restored.assets/图.png'), 'rename after collision');
+  assert.equal((await vscode.workspace.fs.readDirectory(path('restored.assets'))).length, 5);
+  assert.equal(await contents(path('nested/new/taken.assets/图.png')), 'preserve');
+  console.log('ATTACHMENTS HOST PASS: paste, drop, undo/redo, previews, rename, shared references, collisions and folder moves.');
 }

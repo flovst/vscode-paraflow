@@ -69,7 +69,7 @@ const groups: Record<LanguageIcon, readonly string[]> = {
   terminal: ["bash", "dockerfile", "powershell", "shell"],
   markup: ["css", "html", "jsx", "markdown", "scss", "tsx", "xml"],
   data: ["json", "sql", "toml", "yaml"],
-  diagram: ["mermaid"],
+  diagram: ["mermaid", "dot", "graphviz", "echarts", "abc"],
   text: ["diff", "plaintext", "text"],
 };
 const iconByLanguage = new Map(

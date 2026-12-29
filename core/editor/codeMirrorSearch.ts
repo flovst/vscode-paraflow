@@ -29,24 +29,7 @@ import {
   isPressed,
   setPressed,
 } from "./documentSearchBar";
-
-interface SearchRange {
-  from: number;
-  to: number;
-}
-
-// A source search can select text inside an atomic block widget. Reveal that
-// block until the next edit/selection so CM can paint the exact source match.
-export const editorSearchReveal = StateField.define<SearchRange | null>({
-  create: () => null,
-  update(value, tr) {
-    if (tr.isUserEvent('select.search')) {
-      const range = tr.newSelection.main;
-      return range.empty ? null : { from: range.from, to: range.to };
-    }
-    return tr.docChanged || tr.selection ? null : value;
-  },
-});
+import type { SearchRange } from "./searchReveal";
 
 const setSearchScope = StateEffect.define<readonly SearchRange[] | undefined>();
 export const editorSearchSelectionScope = StateField.define<

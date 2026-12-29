@@ -1,9 +1,12 @@
 import { readSettings } from './settings';
+import { Snippets } from './snippets';
+import { ThemeLibrary } from './theme-library';
 import { ThemeManager } from './theme-manager';
 import { MathPreambles } from './math-preamble';
 import { openMarkdown } from './external';
 import { ExternalEditors } from './remote-external';
 import { ModeStatus } from './mode-status';
+import { registerEditor, SourceNavigation } from './navigation';
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { InputRecoveryFiles } from './input-recovery';
@@ -23,10 +26,22 @@ export const viewType = 'paraflow.editor';
 const nativeFind = process.env.PARAFLOW_NATIVE_FIND_TEST === '1';
 export function activate(context: vscode.ExtensionContext) {
   const provider = new ParaFlowProvider(context);
-  context.subscriptions.push(vscode.window.registerCustomEditorProvider(viewType, provider, {
+  context.subscriptions.push(registerEditor(context, viewType, provider, (document, panel) => {
+    const state = provider.modes.panels.get(panel)!;
+    state.navigation = new SourceNavigation(document, panel.webview, state);
+    return state.navigation;
+  }, {
     supportsMultipleEditorsPerDocument: true, webviewOptions: { retainContextWhenHidden: true, enableFindWidget: nativeFind },
   }));
   return { viewType, editorStatus: () => [...provider.status.values()], modeStatus: () => provider.modes.inspect(), ...(context.extensionMode === vscode.ExtensionMode.Test ? {
+    testSnippets: provider.snippets,
+    testTheme: async (source: vscode.Uri, out: vscode.Uri) => {
+      const library = new ThemeLibrary(context);
+      const item = await library.install(source);
+      const installed = library.list.filter(t => t.id === item.id || t.id.startsWith(item.id + ':'));
+      await library.export(installed.at(-1)!, out);
+      return installed.map(t => t.id);
+    },
     testExternal: async (copy: boolean, destination?: vscode.Uri) => {
       const opened: string[] = [];
       await provider.openDocument(copy, async uri => { opened.push(uri.toString()); return true; }, async () => destination);
@@ -49,6 +64,10 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
   readonly wiki = new WorkspaceWiki();
   private readonly preambles: MathPreambles;
   private readonly themes: ThemeManager;
+  readonly snippets: Snippets;
+  private readonly library: ThemeLibrary;
+  private readonly appliedTheme = new WeakMap<vscode.WebviewPanel, string>();
+  private readonly appearance = new WeakMap<vscode.WebviewPanel, object>();
   private queues = new Map<string, Promise<void>>();
   private origins = new Map<string, { id: string; panel: vscode.WebviewPanel; expected: string }>();
   private positions = new Map<vscode.WebviewPanel, { text: string; tooltip: string }>();
@@ -104,14 +123,22 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
     });
   }
   constructor(private context: vscode.ExtensionContext) {
-    this.external = new ExternalEditors(context.globalStorageUri, (note, href) => {
-      for (const [panel, state] of this.status) {
-        if (state.uri === note.toString()) void panel.webview.postMessage({ type: 'attachmentChanged', href });
-      }
+    this.external = new ExternalEditors(context.globalStorageUri, {
+      visible: note => [...this.status].find(([panel, state]) => panel.visible && state.mounted && state.uri === note.toString())?.[0],
+      changed: (note, href) => {
+        for (const [panel, state] of this.status) {
+          if (state.uri === note.toString()) void panel.webview.postMessage({ type: 'attachmentChanged', href });
+        }
+      },
     });
     context.subscriptions.push(this.external);
     this.modes = new ModeStatus(context, () => this.refreshStatus());
-    this.themes = new ThemeManager(() => this.modes.active()?.document);
+    this.library = new ThemeLibrary(context);
+    this.snippets = new Snippets(context, folder => {
+      this.refreshFolder(folder);
+      this.themes.refresh();
+    });
+    this.themes = new ThemeManager(() => this.modes.active()?.document, this.library, this.snippets);
     context.subscriptions.push(
       watchAttachmentMoves(),
       vscode.commands.registerCommand('paraflow.insertAttachment', () => this.modes.active()?.panel.webview.postMessage({ type: 'pickAttachment' })),
@@ -125,12 +152,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         if (event.affectsConfiguration('paraflow.theme') || event.affectsConfiguration('paraflow.appearance')) this.themes.refresh();
       }),
     );
-    this.preambles = new MathPreambles(vscode, folder => {
-      for (const [panel, { document }] of this.modes.panels) {
-        if (!folder || vscode.workspace.getWorkspaceFolder(document.uri)?.uri.toString() === folder)
-          this.sendSettings(panel, document);
-      }
-    });
+    this.preambles = new MathPreambles(vscode, folder => this.refreshFolder(folder));
     this.preambles.register(context, () => this.modes.active()?.document.uri);
     this.statusBar.name = 'ParaFlow 选区';
     context.subscriptions.push(this.statusBar, this.wiki);
@@ -183,10 +205,32 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       }));
     }
   }
-  private sendSettings(panel: vscode.WebviewPanel, document: vscode.TextDocument) {
+  private refreshFolder(folder?: string) {
+    for (const [panel, { document }] of this.modes.panels) {
+      if (!folder || vscode.workspace.getWorkspaceFolder(document.uri)?.uri.toString() === folder)
+        void this.sendSettings(panel, document);
+    }
+  }
+  private async sendSettings(panel: vscode.WebviewPanel, document: vscode.TextDocument) {
     const message = readSettings(this.context.extension, document);
     message.settings['math.preamble'] = message.settings['math.documentMacros'] === false ? '' : this.preambles.source(document.uri);
-    void panel.webview.postMessage(message);
+    message.settings['appearance.snippets'] = this.snippets.list(document.uri)?.map(f => f.css).filter(Boolean).join('\n') ?? '';
+    this.appearance.set(panel, message);
+    if (message.theme === 'custom') {
+      const item = this.library.find(message.settings['appearance.customTheme']);
+      if (item) {
+        try {
+          if (this.appliedTheme.get(panel) !== item.id) message.settings['appearance.themeCSS'] = await this.library.css(item);
+          message.settings['appearance.themeScheme'] = item.scheme;
+        } catch (error) { void vscode.window.showWarningMessage('ParaFlow · ' + String(error)); }
+      }
+      if (!message.settings['appearance.themeScheme']) message.theme = 'vscode';
+    }
+    if (this.appearance.get(panel) !== message || !this.status.has(panel)) return;
+    const id = message.theme === 'custom' ? String(message.settings['appearance.customTheme']) : undefined;
+    if (this.appliedTheme.get(panel) !== id) this.appliedTheme.delete(panel);
+    const delivered = await panel.webview.postMessage(message);
+    if (id && delivered && this.appearance.get(panel) === message) this.appliedTheme.set(panel, id);
   }
   private refreshStatus() {
     const panel = [...this.status.keys()].find(panel => panel.active);
@@ -262,7 +306,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         if (m.error) waiter?.reject(Error(m.error)); else waiter?.resolve(m.text);
         return;
       }
-      if (m.type === 'ready') { this.sendSettings(panel, document); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
+      if (m.type === 'ready') { this.appliedTheme.delete(panel); this.sendSettings(panel, document); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
       if (m.type === 'statusMenuAction') { void this.modes.acceptMenu(panel, m).catch(error => vscode.window.showErrorMessage(String(error))); return; }
       if (m.type === 'contentFocus') { this.modes.setFocus(panel, m.focused === true, m.format === true); return; }
       if (m.type === 'modeRejected') {
@@ -276,7 +320,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       if (m.type === 'mounted') {
         state.mounted = true;
         this.modes.update(panel, { mounted: true });
-        if (panel.active) void webview.postMessage({ type: 'focus' });
+        if (!modeState.navigation?.mounted() && panel.active) void webview.postMessage({ type: 'focus' });
         if (state.pendingFragment) {
           void webview.postMessage({ type: 'navigateFragment', fragment: state.pendingFragment });
           state.pendingFragment = '';
@@ -327,7 +371,9 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         const position = source.positionAt(m.head);
         const selected = Array.from(text.slice(Math.min(m.anchor, m.head), Math.max(m.anchor, m.head))).length;
         this.positions.set(panel, { text: m.conflict ? '$(warning) 草稿待恢复' : `${vscode.env.language.startsWith('zh') ? '行' : 'Ln'} ${position.line + 1}, ${vscode.env.language.startsWith('zh') ? '列' : 'Col'} ${position.character + 1}${selected ? ` (${selected} ${vscode.env.language.startsWith('zh') ? '已选' : 'selected'})` : ''}`, tooltip: `${document.uri.fsPath}\n行列按源码 UTF-16 位置；选区按 Unicode 码点计数` });
-        this.modes.update(panel, { view: m.view ?? { selection: { anchor: m.anchor, head: m.head } }, selectedText: m.selectedText }); return;
+        const view = m.view ?? { selection: { anchor: m.anchor, head: m.head } };
+        modeState.navigation?.update(m.conflict ? undefined : view);
+        this.modes.update(panel, { view, selectedText: m.selectedText }); return;
       }
       if (m.type === 'edit') {
         if (modeState.mode === 'ReadingView') { void publish({ rejected: m.id, error: 'ReadingView is read only.' }); return; }

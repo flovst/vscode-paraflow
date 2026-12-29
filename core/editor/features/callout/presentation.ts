@@ -1,3 +1,4 @@
+import { searchableDecorations } from "../../searchReveal";
 import {
   StateField,
   type EditorState,
@@ -339,7 +340,7 @@ export function createCalloutPresentationExtension(
         };
       },
       provide: (field) =>
-        EditorView.decorations.from(field, (value) => value.decorations),
+        searchableDecorations(field, (value) => value.decorations),
     }),
     EditorView.baseTheme({
       ".cm-line.paraflow-callout-header-projected": {

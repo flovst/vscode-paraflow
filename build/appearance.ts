@@ -20,12 +20,21 @@ export function configureAppearance(id: string, settings: Record<string, unknown
   }
   for (const key of properties) root.style.removeProperty('--paraflow-' + key);
   delete root.dataset.paraflowTheme; delete root.dataset.paraflowColorScheme;
-  document.body.dataset.contentTheme = ids.has(id) ? id : 'vscode';
+  const imported = id === 'custom' && typeof settings['appearance.themeCSS'] === 'string';
+  setContentStyle('paraflow-imported-theme', imported ? String(settings['appearance.themeCSS']) : '', settings['appearance.customTheme']);
+  setContentStyle('paraflow-snippets', String(settings['appearance.snippets'] ?? ''));
+  document.body.dataset.contentTheme = ids.has(id) || imported ? id : 'vscode';
   const theme = ids.has(id) ? documentTheme(id) : undefined;
+  const scheme = settings['appearance.colorScheme'];
+  const hostDark = settings['host.dark'] ?? document.body.matches('.vscode-dark, .vscode-high-contrast');
+  const preferDark = scheme === 'dark' || (scheme !== 'light' && !!hostDark);
+  if (imported) {
+    const variant = settings['appearance.themeScheme'];
+    root.dataset.paraflowTheme = id;
+    root.dataset.paraflowColorScheme = variant === 'dark' || (variant !== 'light' && preferDark) ? 'dark' : 'light';
+  }
   if (theme) {
-    const scheme = settings['appearance.colorScheme'];
-    const hostDark = settings['host.dark'] ?? document.body.matches('.vscode-dark, .vscode-high-contrast');
-    const dark = !!theme.dark || (scheme === 'dark' || (scheme !== 'light' && !!hostDark));
+    const dark = !!theme.dark || preferDark;
     const palette = documentThemePalette(id, dark) ?? theme;
     root.dataset.paraflowTheme = id;
     root.dataset.paraflowColorScheme = dark ? 'dark' : 'light';
@@ -61,10 +70,25 @@ export function configureAppearance(id: string, settings: Record<string, unknown
   root.style.setProperty('--paraflow-body-tab-size', String(Number.isFinite(tabSize) && tabSize >= 2 && tabSize <= 32 ? tabSize : 8));
   updatePreferences(settings);
   for (const reading of document.querySelectorAll<HTMLElement>('.paraflow-reading')) {
-    if (theme) reading.dataset.paraflowTheme = id;
+    if (theme || imported) reading.dataset.paraflowTheme = id;
     else delete reading.dataset.paraflowTheme;
   }
   refreshEditorLayout();
+}
+
+function setContentStyle(id: string, css: string, version?: unknown) {
+  let node = document.getElementById(id);
+  if (!css) { node?.remove(); return; }
+  if (!node) {
+    node = document.createElement('style');
+    node.id = id;
+    document.head.insertBefore(node, document.getElementById('paraflow-snippets'));
+  }
+  if (typeof version === 'string' && version) {
+    if (node.dataset.version === version) return;
+    node.dataset.version = version;
+  }
+  if (node.textContent !== css) node.textContent = css;
 }
 
 function refreshEditorLayout() {

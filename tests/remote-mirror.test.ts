@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { join, dirname, resolve } from 'node:path';
 import { Conflict, RemoteMirror, type RemoteStore } from '../src/extension/remote-mirror';
+import { readAttachmentRange } from '../src/webview/attachment-range';
 
 async function fixture(t: TestContext, text: string) {
   const vault = resolve(process.env.PARAFLOW_RUNTIME ?? '../.test-runtime', '../test-vault');
@@ -112,9 +113,9 @@ test('Concurrent binary changes never silently overwrite either file', async t =
   server.assets.set('/repo/notes/x.png', Buffer.from('base'));
   await download();
   const read = store.read;
-  store.read = async path => {
+  store.read = async (path, size) => {
     await writeFile(join(folder, 'x.png'), 'edited');
-    return read(path);
+    return read(path, size);
   };
   server.assets.set('/repo/notes/x.png', Buffer.from('changed'));
   await download();
@@ -123,16 +124,40 @@ test('Concurrent binary changes never silently overwrite either file', async t =
   assert.equal(await readFile(join(folder,'x.png'), 'utf8'), 'edited');
 });
 
-test('An external save interrupts background downloads and resume reuses the completed file', async t => {
-  const {server, mirror, folder, download} = await fixture(t, '![](a.png) ![](b.png)');
+test('Large remote assets accept matching ranges or a complete response from an older host', async () => {
+  const base = 'https://remote.example/notes/';
+  const part = { url: base + 'img.bin', start: 2, end: 3, size: 5 };
+  const read = (value: string, range?: string) => readAttachmentRange(part, base, async (_url, init) => {
+    assert.equal(new Headers(init!.headers).get('Range'), 'bytes=2-3');
+    return new Response(value, range ? { status: 206, headers: { 'Content-Range': range } } : {});
+  });
+  assert.equal(Buffer.from(await read('cd', 'bytes 2-3/5')).toString(), 'cd');
+  await assert.rejects(read('bc', 'bytes 1-2/5'), /range/);
+  await assert.rejects(read('c', 'bytes 2-3/5'), /range/);
+  await assert.rejects(read('abcde'), /range/);
+  await assert.rejects(readAttachmentRange({ ...part, url: 'https://elsewhere.example/' }, base), /origin/);
+  const whole = await readAttachmentRange({ ...part, start: 0, end: 1 }, base, async () => new Response('abcde'));
+  assert.equal(Buffer.from(whole).toString(), 'abcde');
+});
+
+test('An external save completes during a background read and resume reuses the completed file', async t => {
+  const {server, store, mirror, folder, download} = await fixture(t, '![](a.png) ![](b.png)');
   for (const file of ['a.png', 'b.png']) server.assets.set('/repo/notes/' + file, Buffer.from(file));
-  // The save arrives while the first read is in flight.
+  const read = store.read;
+  store.read = async (path, size) => {
+    const bytes = await read(path, size);
+    assert.equal(size, bytes.length);
+    if (server.reads === 1) {
+      await writeFile(mirror.file, server.text + ' edit');
+      await mirror.sync(server.text);
+      assert.match(server.text, / edit$/);
+    }
+    return bytes;
+  };
   await mirror.download({ bytes: 10, types: ['png'] }, () => server.reads > 0);
   assert.equal(server.reads, 1);
   assert.equal(await readFile(join(folder, 'a.png'), 'utf8'), 'a.png');
-  await writeFile(mirror.file, server.text + ' edit');
-  await mirror.sync(server.text);
-  assert.match(server.text, / edit$/);
   await download();
   assert.equal(server.reads, 2);
+  assert.equal(server.writes, 1);
 });

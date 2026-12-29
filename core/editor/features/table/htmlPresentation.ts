@@ -34,7 +34,7 @@ import { listContext } from "../structuredList/context";
 import { listFoldAnchors } from "../structuredList/folding";
 import { listMarkerFor } from "../structuredList/marker";
 import { calloutFoldingChanged } from "../callout/folding";
-import { editorSearchReveal } from "../../codeMirrorSearch";
+import { editorSearchReveal } from "../../searchReveal";
 import { calloutSourceIndex } from "../callout/sourceModel";
 import { resolveTableBlock } from "./blockOwner";
 import { selectTableBlockExit } from "./blockExitTransaction";

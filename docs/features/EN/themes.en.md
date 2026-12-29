@@ -19,6 +19,21 @@ Use **Color scheme** on the same page to follow VS Code or select a light or dar
 
 The extension includes all five themes, their web fonts and the KaTeX math fonts for offline use.
 
+## Import a theme
+
+In **ParaFlow Themes**, choose **Import ZIP…**. Preview the sample, then choose **Apply**. Select a built-in card to switch back. For a collection, use the dropdown to preview each theme. **Export ZIP…** saves the entire original package, including its other themes, fonts and images.
+
+Use a ZIP with a single CSS file or a ParaFlow package with `theme.json`, `theme.css` and optional `overrides.css`. Keep resources in the package and refer to them by relative path, such as `url(assets/body.woff2)`. The importer accepts up to 2,000 entries and 64 MiB. It maps document colors, fonts and headings to the editor and Reading View.
+
+## CSS snippets
+
+In a trusted workspace, **Open folder** in ParaFlow Themes shows `.vscode/paraflow/snippets` for the current note’s workspace folder. Add a `.css` file, choose **Refresh** and enable it. Save the file to apply your edits. Each folder remembers its own choices. Enabled files load in name order.
+
+```css
+:root { --paraflow-accent: #397864; }
+h2 { letter-spacing: .02em; }
+```
+
 ## Typography overrides
 
 ![ParaFlow native Settings UI](../assets/images/paraflow-settings.png)
@@ -27,7 +42,7 @@ On top of any selected theme, you can customize individual typography properties
 
 | Setting | Purpose |
 | --- | --- |
-| `paraflow.theme` | Content theme: `vscode`, `github`, `newsprint`, `night`, `pixyll`, or `whitey` |
+| `paraflow.theme` | Content theme: `vscode`, `github`, `newsprint`, `night`, `pixyll`, `whitey`, or `custom` |
 | `paraflow.appearance.colorScheme` | Follow VS Code (`auto`), or choose `light` or `dark` |
 | `paraflow.appearance.editorZoom` | Use the slider in ParaFlow Themes or enter an integer from 80 to 120 in Settings. All three views use this percentage. The default is 100% and the workbench keeps its size. |
 | `paraflow.appearance.fontFamily` | Custom body font-family list; leave empty for the theme font |

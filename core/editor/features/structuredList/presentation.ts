@@ -1,3 +1,4 @@
+import { searchableDecorations } from "../../searchReveal";
 import { syntaxTree } from "@codemirror/language";
 import {
   StateField,
@@ -151,7 +152,7 @@ export function createStructuredListPresentationExtension(
         ? decorations(transaction.state, onCheckbox)
         : value;
     },
-    provide: (field) => EditorView.decorations.from(field),
+    provide: (field) => searchableDecorations(field, (value) => value),
   });
   return [
     createListSelectionViewExtension(),

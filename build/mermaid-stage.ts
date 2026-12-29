@@ -1,5 +1,5 @@
 import mermaid from 'mermaid';
-import type { MermaidPreviewRenderer } from '../core/editor/mermaidPreview';
+import type { StageRenderer } from './diagram-stage';
 
 // An offscreen document gives Mermaid its own layout and selector scope.
 const policy = document.createElement('meta');
@@ -15,7 +15,7 @@ export function removeMermaidShadows(root: SVGSVGElement): void {
   }
 }
 
-export const render: MermaidPreviewRenderer = async (source, dark) => {
+export const render: StageRenderer = async (source, dark) => {
   try {
     mermaid.initialize({
       startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,

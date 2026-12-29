@@ -1,5 +1,5 @@
 import { attachmentUrl, createFileTransfers } from '../src/webview/attachments';
-import { renderMermaid } from './mermaid';
+import { renderDiagram } from './mermaid';
 import { wikiCompletion } from '../src/webview/wiki-completion';
 export { configureAppearance } from './appearance';
 import { htmlPreviewRenderer } from '../core/editor/features/htmlBlockPresentation';
@@ -22,7 +22,7 @@ export const mount: CoreAPI['mount'] = (mode, parent, session, onError, command,
   const local = (relative: string, fragment?: string) => relativeMarkdownTarget(resources.currentRelativePath, relative, resources.policy) + (fragment ? '#' + encodeURIComponent(fragment) : '');
   const binding = mountCodeMirrorView(mode, document, parent, session, onError, {
     nativeFind: document.body.dataset.nativeFind === 'true',
-    editorDisplay, renderMermaid,
+    editorDisplay, renderDiagram,
     hostExtensions: [transfers.extension, wikiSearch ? wikiCompletion(wikiSearch) : [],
       htmlPreviewRenderer.of(source => renderHtmlPreview(source, resources, openLink))],
     confirmMerge: () => document.body.dataset.confirmMerge !== 'false',
@@ -57,6 +57,10 @@ export const mount: CoreAPI['mount'] = (mode, parent, session, onError, command,
       return binding.focus();
     },
     viewState() { const value = binding.viewState(); return { ...value, topOffset: value.scrollTop > 0 ? (value.scrollAnchor?.position ?? value.selection.head) : 0 }; },
+    revealSourceRange(target) {
+      if (typeof target !== 'number') pendingSelection = undefined;
+      binding.revealSourceRange(target);
+    },
     restoreViewState(value) {
       const atTop = value.scrollTop !== undefined && value.scrollTop <= 0;
       const scrollAnchor = atTop ? undefined : (value.scrollAnchor ?? (value.topOffset !== undefined ? { position: value.topOffset, offset: 0 } : undefined));

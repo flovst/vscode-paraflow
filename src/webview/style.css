@@ -121,8 +121,17 @@ button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0969da); ou
 .paraflow-reading th, .paraflow-reading td { border: 1px solid var(--paraflow-table-border); padding: var(--paraflow-table-cell-padding, 6px 12px); }
 .paraflow-reading img { max-width: 100%; }
 .paraflow-reading pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paraflow-code-background, var(--vscode-textCodeBlock-background, #8881)); padding: 12px; }
-.paraflow-reading .reading-search-source { position: absolute; top: 40px; inset-inline: 44px; margin: 0; z-index: 5; border: 1px solid var(--vscode-focusBorder); background: var(--vscode-editorWidget-background); font-size: 13px; }
+.paraflow-reading:has(> .reading-search-source:not([hidden])) {
+  --paraflow-excerpt-height: 38px;
+  height: calc(100% - var(--paraflow-excerpt-height));
+}
+.paraflow-reading .reading-search-source {
+  position: absolute; inset: auto 0 0; height: var(--paraflow-excerpt-height); box-sizing: border-box;
+  margin: 0; padding: 7px 12px; white-space: nowrap; overflow: hidden; font-size: 13px; line-height: 22px;
+  border-top: 1px solid var(--vscode-focusBorder); background: var(--vscode-editorWidget-background);
+}
 .paraflow-reading .reading-search-match { outline: 1px solid var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder)); outline-offset: 2px; }
+#editor .paraflow-source-hit { background-color: var(--vscode-editor-findMatchHighlightBackground, #e5aa245c); color: inherit; outline: 1px solid var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder)); border-radius: 2px; }
 .paraflow-reading mark { background: var(--vscode-editor-findMatchBackground, #ffcc6655); color: inherit; }
 .paraflow-reading ::selection { background: var(--paraflow-selection); color: var(--vscode-editor-selectionForeground, inherit); }
 :root[data-paraflow-color-scheme] .paraflow-reading ::selection { color: inherit; }
@@ -144,7 +153,6 @@ body.vscode-high-contrast-light .paraflow-reading ::selection { background: var(
   inset-block-start: calc(var(--paraflow-list-padding-start, 0px) + (1lh - 1em) / 2);
   margin: 0; box-sizing: border-box;
 }
-.paraflow-reading .reading-search-source { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 7px 10px; }
 
 :root[data-paraflow-color-scheme="light"] body { color-scheme: light; }
 :root[data-paraflow-color-scheme="dark"] body { color-scheme: dark; }
@@ -252,3 +260,18 @@ body[data-marker=square] #editor article ul {list-style-type:square}
   background: var(--vscode-editorSuggestWidget-selectedBackground);
 }
 #editor .paraflow-wiki-completions .cm-completionDetail { margin-left: 1.2em; font-style: normal; opacity: .8; }
+
+.paraflow-math-render mjx-container[jax="SVG"], .paraflow-math-tooltip mjx-container[jax="SVG"] {
+  direction: ltr;
+  display: inline-block;
+  line-height: 0;
+  vertical-align: baseline;
+  color: inherit;
+}
+mjx-container[jax="SVG"] > svg { overflow: visible; }
+.paraflow-math-render mjx-container[jax="SVG"][display="true"] {
+  display: block;
+  text-align: center;
+  padding-block: .3em;
+}
+.paraflow-math-render:has(> mjx-container[display="true"]) { overflow-x: auto; max-width: 100%; }

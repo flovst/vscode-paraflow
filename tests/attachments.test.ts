@@ -53,7 +53,7 @@ test('Dropped files preserve names, refuse path segments and keep successful lin
   assert.deepEqual(await readFile(note), original);
 });
 
-import { attachmentDirectory, references, relocation, replaceReferences } from '../src/extension/attachment-paths';
+import { attachmentDirectory, references, dedicatedFolders, moveWithRollback, relink, reserveFolder } from '../src/extension/attachment-paths';
 
 test('Workspace and note templates preserve the extension and escape links', async () => {
   const { root } = await fixture();
@@ -72,17 +72,52 @@ test('Workspace and note templates preserve the extension and escape links', asy
   assert.equal(attachmentDirectory('/repo/notes/a.md', {directory: '../media', root: '/repo', fileName:''}, new Date()), '/repo/media');
 });
 
-test('Renames update managed links, preserve examples, dates, titles and shared directories', () => {
+test('Renames update managed links, preserve examples, dates, titles and shared directories', async () => {
   const text = '![a](./old.assets/a.png "title")\r\n\r\n`![b](./old.assets/b.png)`\r\n\r\n' +
     '[p]: <./old.assets/p file.pdf>\r\n\r\n<video src="./old.assets/v.mp4"></video>\r\n\r\n![[old.assets/c.png|200]]';
-  const move = relocation(text, '/w/old.md', '/w/b/new.md', {directory:'{{noteFileName}}.assets', fileName:'', root:'/w'});
-  assert.deepEqual([...move.folders], [['/w/old.assets','/w/b/new.assets']]);
-  assert.equal(replaceReferences(text, move.paths), text.replace('old.assets/a', 'new.assets/a')
+  const old = '/w/old.md', next = '/w/b/new.md';
+  const layout = {directory:'{{noteFileName}}.assets', fileName:'', root:'/w'};
+  const folders = dedicatedFolders(text, old, next, layout);
+  assert.deepEqual([...folders], [['/w/old.assets','/w/b/new.assets']]);
+  const moved = [{from:'/w/old.assets', to:'/w/b/new.assets'}];
+  assert.equal(relink(text, old, next, moved, '/w'), text.replace('old.assets/a', 'new.assets/a')
     .replace('old.assets/p file', 'new.assets/p%20file').replace('old.assets/v', 'new.assets/v').replace('[[old.', '[[./new.'));
-  const shared = relocation('![a](./files/a.jpg)', '/w/old.md', '/w/b/new.md', {directory:'files', fileName:'', root:'/w'});
-  assert.equal(shared.folders.size, 0);
-  assert.equal(shared.paths.get('./files/a.jpg'), '../files/a.jpg');
-  const dated = relocation('![x](images/20260101/old/foo.jpg)', '/w/old.md','/w/new.md',
-    {directory:'images/{{date}}/{{noteFileName}}', fileName:'', root:'/w'});
-  assert.equal(dated.folders.get('/w/images/20260101/old'), '/w/images/20260101/new');
+  const video = '<video poster="old.assets/p.png" src="old.assets/a.mp4#t=3" title="example src=demo"></video>';
+  assert.equal(relink(video, old, next, moved, '/w'), video.replaceAll('old.assets/', './new.assets/'));
+  const shared = '![a](./files/a.jpg)';
+  assert.equal(dedicatedFolders(shared, old, next, {...layout,directory:'files'}).size, 0);
+  assert.equal(relink(shared, old, next, moved, '/w'), '![a](../files/a.jpg)');
+  const dated = dedicatedFolders('![x](images/20260101/old/foo.jpg)', old,'/w/new.md',
+    {...layout,directory:'images/{{date}}/{{noteFileName}}'});
+  assert.equal(dated.get('/w/images/20260101/old'), '/w/images/20260101/new');
+  const other = '/w/other.md';
+  assert.equal(relink('![图](./新名称.assets/图.png#part "title")',other,other,[{from:'/w/新名称.assets',to:'/w/sub/taken.assets 1'}],'/w'),
+    '![图](./sub/taken.assets%201/图.png#part "title")');
+  assert.equal(relink('![x](old.assets/s/a.png?v=2#z "A")', other, other, moved, '/w'),
+    '![x](./b/new.assets/s/a.png?v=2#z "A")');
+  const tree = [{from:'/w/b',to:'/w/folder/c'}];
+  assert.equal(relink('![1](new.assets/1.png) [2](../files/doc.pdf)', next, '/w/folder/c/new.md', tree, '/w'),
+    '![1](new.assets/1.png) [2](../../files/doc.pdf)');
+  assert.equal(relink('![](b/a.png) ![](bb/no.png) ![](../outside.png)', other, other, tree, '/w'),
+    '![](./folder/c/a.png) ![](bb/no.png) ![](../outside.png)');
+  const reserved = new Set<string>();
+  const taken = async (path: string) => path === moved[0].to;
+  assert.equal(await reserveFolder(moved[0].to, reserved, taken), '/w/b/new.assets 1');
+  assert.equal(await reserveFolder(moved[0].to, reserved, taken), '/w/b/new.assets 2');
+  assert.equal(dedicatedFolders('![](new.assets%201/x.png)', next, old, layout).get('/w/b/new.assets 1'), '/w/old.assets');
+});
+
+test('A failed folder move or link edit restores only completed moves in reverse order', async () => {
+  const folders = [{from:'a',to:'c'}, {from:'b',to:'d'}];
+  const paths = new Set(['a','b','d']);
+  const move = async (from:string, to:string) => {
+    if (paths.has(to)) throw Error('occupied');
+    assert(paths.delete(from));
+    paths.add(to);
+  };
+  await assert.rejects(moveWithRollback(folders, move, async () => assert.fail('unexpected edit')), /occupied/);
+  assert.deepEqual([...paths].sort(), ['a','b','d']);
+  paths.delete('d');
+  await assert.rejects(moveWithRollback(folders, move, async () => {throw Error('document changed')}), /document changed/);
+  assert.deepEqual([...paths].sort(), ['a','b']);
 });

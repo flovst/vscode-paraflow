@@ -42,7 +42,7 @@ export function createHostView(config: EditorViewConfig, command: (command: 'sav
       if (nativeFind || event.isComposing || event.altKey || event.shiftKey ||
           !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') return;
       const active = view.dom.ownerDocument.activeElement;
-      if (!active?.closest('.paraflow-table-block, .paraflow-html-table, .paraflow-table-exit, .paraflow-document-tail')) return;
+      if (!view.contentDOM.contains(target) && !active?.closest('.paraflow-document-search, .paraflow-table-block, .paraflow-html-table, .paraflow-table-exit, .paraflow-document-tail')) return;
       if (openSearchPanel(view)) { event.preventDefault(); event.stopImmediatePropagation(); }
     };
     const beforeinput = (event: InputEvent) => {

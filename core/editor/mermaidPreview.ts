@@ -1,10 +1,12 @@
-export type MermaidPreviewRenderer = (
-  source: string,
-  dark: boolean,
-) => Promise<string | null>;
+export const diagramLabels = { mermaid: "Mermaid", graphviz: "Graphviz", echarts: "ECharts", abc: "ABC" };
+export type DiagramKind = keyof typeof diagramLabels;
+export type DiagramRenderer = (source: string, dark: boolean, kind: DiagramKind) => Promise<string | null>;
 
-export const isMermaidLanguage = (language: string | undefined) =>
-  language?.toLowerCase() === "mermaid";
+export function diagramKind(language: string | undefined): DiagramKind | undefined {
+  const id = language?.trim().toLowerCase();
+  if (id === "dot") return "graphviz";
+  if (id && Object.hasOwn(diagramLabels, id)) return id as DiagramKind;
+}
 
 const repaint = new WeakMap<HTMLElement, () => void>();
 const observing = new WeakSet<Document>();
@@ -17,12 +19,14 @@ function darkTheme(doc: Document) {
 }
 
 /** Share one theme observer per Webview. Removed widgets are weakly held. */
-export function paintMermaid(
+export function paintDiagram(
   output: HTMLElement,
-  render: MermaidPreviewRenderer,
+  render: DiagramRenderer,
+  kind: DiagramKind,
   source: string,
   update: (image: HTMLImageElement | null) => void,
 ) {
+  output.dataset.diagram = kind;
   const doc = output.ownerDocument;
   if (!observing.has(doc)) {
     let dark = darkTheme(doc);
@@ -38,11 +42,11 @@ export function paintMermaid(
   }
   const draw = async () => {
     const dark = darkTheme(doc);
-    const uri = await render(source, dark).catch(() => null);
+    const uri = await render(source, dark, kind).catch(() => null);
     if (repaint.get(output) !== draw || !output.isConnected || dark !== darkTheme(doc)) return;
     if (!uri) return update(null);
     const image = doc.createElement("img");
-    image.alt = "Mermaid";
+    image.alt = diagramLabels[kind];
     image.src = uri;
     update(image);
   };

@@ -11,6 +11,7 @@ text += '\n\n' + [
   '[cross](a%2520b%23c.md#公式%201) [reference][ref] [external](https://example.org/a%20b#A%20B)',
   '[ref]: notes/a%20b.md#Part%202',
   '## A B', '## A B', '## Title', '## 公式 1',
+  '中文💡 [Repeat](Repeat.md) and **Repeat**', 'Plain Plain',
   '## user-content-title', '## user-content-fn-note',
   'Footnotes[^note] and [^中文]', '[^note]: First', '[^中文]: Second',
 ].join('\n\n');
@@ -56,7 +57,34 @@ assert.deepEqual(scrolled, []);
 assert.ok(!byLabel.has('invalid'));
 for (const label of ['cross', 'reference', 'external']) byLabel.get(label).click();
 assert.deepEqual(links, ['target.md', 'a%2520b%23c.md#' + encodeURIComponent('公式 1'), 'notes/a%20b.md#Part%202', 'https://example.org/a%20b#A%20B']);
-binding.toggleFind(); const field=document.querySelector('input[type=search]');
+for (const [anchor, word, visible] of [
+  [text.indexOf('Repeat'), 'Repeat', true], [text.indexOf('Repeat.md'), 'Repeat', false],
+  [text.lastIndexOf('Repeat'), 'Repeat', true], [text.lastIndexOf('Plain'), 'Plain', true],
+  [text.indexOf('HiddenNeedle'), 'HiddenNeedle', false],
+]) {
+  const target = {anchor, head: anchor + word.length};
+  binding.revealSourceRange(target);
+  assert.deepEqual(binding.viewState().selection, target);
+  assert.equal(document.querySelector('.reading-search-source').hidden, visible, word + ' source excerpt');
+  const mark = document.querySelector('.paraflow-source-hit');
+  assert.equal(mark?.textContent, word);
+  if (word === 'Plain') assert.equal(mark.previousSibling.textContent, 'Plain ');
+  if (visible && word === 'Repeat') assert.equal(mark.parentElement.tagName, anchor === text.indexOf('Repeat') ? 'A' : 'STRONG');
+  binding.revealSourceRange(0);
+  assert.deepEqual(binding.viewState().selection, target, 'preview preserves reading selection');
+}
+document.querySelector('.paraflow-reading').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}));
+assert.ok(document.querySelector('.reading-search-source').hidden);
+assert.equal(article.querySelector('mark.paraflow-source-hit'), null);
+assert.equal(applies, 0);
+const findKey = (target, shiftKey) => target.dispatchEvent(new window.KeyboardEvent('keydown', {
+  key: 'f', code: 'KeyF', keyCode: 70, ctrlKey: true, shiftKey, bubbles: true, cancelable: true,
+}));
+assert.equal(findKey(article, true), true, 'workspace search stays with VS Code');
+assert.equal(document.querySelector('.paraflow-document-search').hidden, true);
+assert.equal(findKey(article, false), false, 'Ctrl+F opens document search');
+assert.equal(document.querySelector('.paraflow-document-search').hidden, false);
+const field=document.querySelector('input[type=search]');
 for(const needle of ['CellNeedle','CodeNeedle','FoldedNeedle','HiddenNeedle','OffscreenNeedle']) { field.value=needle;field.dispatchEvent(new window.Event('input',{bubbles:true}));assert.equal(text.slice(binding.viewState().selection.anchor,binding.viewState().selection.head),needle);assert.ok(!document.querySelector('.reading-search-source').hidden); }
 assert.ok(document.querySelector('[role=status]').textContent.includes('1'));
 text+='\nOffscreenNeedle';revision++;listeners.forEach(fn=>fn(session.snapshot()));assert.ok(document.querySelector('[role=status]').textContent.includes('2'));

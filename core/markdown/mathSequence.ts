@@ -1,7 +1,9 @@
 import katex from "katex";
 import { mathFailure, renderMath, type EquationRow, type MathMacros } from "./mathRenderer";
 
+export type SequenceRenderer = (formulas: readonly Formula[], settings: MathPreferences, previous?: MathSequence) => MathSequence;
 export interface MathPreferences {
+  readonly renderer?: SequenceRenderer;
   readonly extendedCommands: boolean;
   readonly documentMacros: boolean;
   readonly numbering: "none" | "ams" | "all";
@@ -17,7 +19,7 @@ export const defaultMathPreferences: MathPreferences = {
   preamble: "",
 };
 
-interface Formula {
+export interface Formula {
   readonly source: string;
   readonly display: boolean;
 }
@@ -235,6 +237,7 @@ export function renderMathSequence(
   preferences: MathPreferences = defaultMathPreferences,
   previous?: MathSequence,
 ): MathSequence {
+  if (preferences.renderer) return preferences.renderer(expressions, preferences, previous);
   const prior = previous && states.get(previous);
   const settings = prior?.preferences;
   const old = settings && preferences.extendedCommands === settings.extendedCommands &&

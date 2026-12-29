@@ -1,5 +1,6 @@
 import { DEFAULT_EDITOR_DISPLAY, type EditorDisplaySettings, type EditorDisplayPreference } from '../core/editor/displayPreference';
 
+declare const ParaFlowMathJax: { render: import('../core/markdown/mathSequence').SequenceRenderer };
 const listeners = new Set<(key: keyof EditorDisplaySettings) => void>();
 let current = { ...DEFAULT_EDITOR_DISPLAY, disableSelectedTextDrag: true };
 export const editorDisplay: EditorDisplayPreference = {
@@ -27,6 +28,7 @@ export function updatePreferences(settings: Record<string, unknown>) {
   next.editLinksOnPlainClick = settings['editing.linkClickAction'] !== 'open';
   const numbering = settings['math.numbering'];
   const math: EditorDisplaySettings['math'] = {
+    renderer: settings['math.engine'] === 'mathjax' && typeof ParaFlowMathJax !== 'undefined' ? ParaFlowMathJax.render : undefined,
     extendedCommands: settings['math.extendedCommands'] !== false,
     documentMacros: settings['math.documentMacros'] !== false,
     numbering: numbering === 'none' || numbering === 'all' ? numbering : 'ams',

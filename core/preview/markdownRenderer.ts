@@ -633,6 +633,15 @@ const trustedViewportAnchors: Plugin<[], HastRoot> = () => (root, file) => {
         element.properties.dataMdSourceFrom = from;
         element.properties.dataMdSourceTo = to;
       }
+      // Inline Markdown, link targets and repeated labels break textContent offsets.
+      // Plain paragraphs already have a block anchor. Keep offsets only for mixed content.
+      const children = element.children;
+      if (children.length > 1 || !element.properties.dataMdSourceTo ||
+          children[0]?.position?.start.offset !== from) {
+        const starts = children.filter((child): child is HastText => child.type === "text")
+          .map(child => child.position?.start.offset ?? -1);
+        if (starts.some(start => start >= 0)) element.properties.dataMdTextStarts = starts.join(",");
+      }
       visit(element);
     }
   };

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Open a selection from VS Code’s Markdown text editor in LivePreview, including matches inside link destinations.
+- Choose MathJax for formulas in both previews or keep the default KaTeX renderer.
+- Preview Graphviz DOT, ECharts JSON and ABC notation locally. Click a preview to edit its source.
+- Import a theme ZIP, preview it in ParaFlow Themes and export the original package.
+- Enable CSS snippets per trusted workspace folder and see changes when you save.
+- Move a note or folder in VS Code and keep relative attachment links in other notes up to date. A name collision leaves the existing folder intact.
+- Save edits from your local Markdown app while large attachments download over SSH.
+
 ## 0.1.5
 
 - Press `Ctrl+Shift+O` in a trusted Remote SSH workspace to edit a note in your local Markdown app. Save to sync changes back, compare conflicting edits and resume after a disconnect.

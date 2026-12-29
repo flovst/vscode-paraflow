@@ -90,6 +90,45 @@ try {
   }
   core.configureAppearance('night', { ...updated, 'math.documentMacros': false });
   for (const root of roots) assert.equal(root.querySelectorAll('tbody .paraflow-math-error').length, 2);
+  w.ParaFlowMathJax = w.eval((await fs.readFile('dist/mathjax.js','utf8')) + '\nParaFlowMathJax;');
+  const glyphs = el => [...el.querySelectorAll('[data-c], text')].map(g => g.hasAttribute('data-c')
+    ? String.fromCodePoint(parseInt(g.getAttribute('data-c'),16)) : g.textContent).join('');
+  for (const [numbering,count] of [['ams',5], ['none',0], ['all',8]]) {
+    core.configureAppearance('night', { ...updated, 'math.engine':'mathjax', 'math.numbering':numbering });
+    for (const root of roots) {
+      assert.equal(root.querySelector('.paraflow-math-error')?.textContent, undefined, root.tagName);
+      assert.equal(root.querySelectorAll('[data-mml-node="mlabeledtr"]').length,count,root.tagName+' '+numbering);
+      const cells=[...root.querySelectorAll('tbody mjx-container')];
+      assert.equal(cells.length,3);
+      assert.equal(glyphs(cells[0]),'𝕩');
+      assert.equal(glyphs(cells[1]),count===8?'(1)':'(???)');
+      assert.equal(glyphs(cells[2]).normalize('NFKC'),'B');
+      assert.equal(root.querySelector('mjx-container a[href]'),null);
+    }
+  }
+  const formulas = [
+    {source:'\\ref{later}',display:false},
+    {source:'\\newcommand{\\local}{E}\\undefinedXYZ',display:false},
+    {source:'\\local',display:false},
+    {source:'a=b\\tag{T}\\label{later}',display:true},
+  ];
+  const options={numbering:'ams',documentMacros:true,extendedCommands:true,references:true,preamble:''};
+  const shortcuts=['\\Q\\subset\\R','\\natnums,\\Complex,\\larr,\\Alpha','\\coppa,\\euro,\\Digamma,\\textvisiblespace',
+    '\\vline,\\dashint,\\ddashint,\\ointctrclockwise,\\varointclockwise','\\unicodeInt{x222B}','\\pagecolor{red}x']
+    .map(source=>({source,display:false}));
+  const enabled=w.ParaFlowMathJax.render(shortcuts,options);
+  assert.deepEqual(Array.from(enabled.values,item=>item.error),shortcuts.map(()=>null));
+  assert.ok(w.ParaFlowMathJax.render(shortcuts,{...options,extendedCommands:false}).values[0].error);
+  const sequence=w.ParaFlowMathJax.render(formulas,options);
+  assert.ok(sequence.values[1].error && sequence.values[2].error,'a failing formula cannot publish macros');
+  const sample=document.createElement('span');
+  sample.innerHTML=sequence.values[0].html;
+  assert.equal(glyphs(sample),'T','forward reference to a later manual tag');
+  assert.equal(w.ParaFlowMathJax.render(formulas,options,sequence),sequence,'reuse untouched formulas');
+  sample.innerHTML=w.ParaFlowMathJax.render(formulas,{...options,references:false}).values[0].html;
+  assert.equal(glyphs(sample),'???','disabling references preserves the placeholder');
+  core.configureAppearance('night',{ ...config, 'math.engine':'mathjax','math.documentMacros':false });
+  for(const root of roots) assert.equal(root.querySelectorAll('tbody .paraflow-math-error').length,2);
   core.configureAppearance('github', config);
   checkBoth('double-struck', 'A');
   assert.equal(text, current);

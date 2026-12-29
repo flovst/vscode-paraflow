@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { watch } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { posix, join, relative } from 'node:path';
 import { attach, stat } from './attachment-host';
 import { references, relativeHref } from './attachment-paths';
@@ -9,9 +9,45 @@ import { Conflict, RemoteMirror, type RemoteStore } from './remote-mirror';
 const { workspace, window } = vscode;
 const label = (cn: string, en: string) => vscode.env.language.startsWith('zh') ? cn : en;
 
-type AttachmentChanged = (note: vscode.Uri, href: string) => void;
+interface AttachmentViews {
+  changed(note: vscode.Uri, href: string): void;
+  visible(note: vscode.Uri): vscode.WebviewPanel | undefined;
+}
 
-function remoteStore(uri: vscode.Uri, saveDocument: (doc: vscode.TextDocument) => Promise<void>, changed?: AttachmentChanged): RemoteStore {
+// A whole-file response can block saves on the same SSH connection. Give the
+// host a chance to send pending document operations between resource requests.
+const chunkSize = 1024 * 1024;
+async function readAttachment(file: vscode.Uri, size: number, panel?: vscode.WebviewPanel) {
+  if (size <= chunkSize || !panel) return workspace.fs.readFile(file);
+  const url = panel.webview.asWebviewUri(file).toString();
+  const bytes = new Uint8Array(size);
+  for (let start = 0; start < size; start += chunkSize) {
+    const end = Math.min(size, start + chunkSize) - 1;
+    const id = randomUUID();
+    const data = await new Promise<Uint8Array>((resolve, reject) => {
+      const done = (error?: string, data?: ArrayBuffer) => {
+        clearTimeout(timer);
+        listener.dispose();
+        closed.dispose();
+        if (!error && data instanceof ArrayBuffer) resolve(new Uint8Array(data));
+        else reject(Error(error || 'Invalid attachment data.'));
+      };
+      const timer = setTimeout(() => done('Timed out reading attachment.'), 60000);
+      const closed = panel.onDidDispose(() => done('Attachment view closed.'));
+      const listener = panel.webview.onDidReceiveMessage(m => {
+        if (m?.type === 'attachmentBytes' && m.id === id) done(m.error, m.data);
+      });
+      panel.webview.postMessage({ type: 'readAttachment', id, url, start, end, size }).then(
+        sent => { if (!sent) done('Attachment view unavailable.'); }, error => done(String(error)));
+    });
+    if (!start && data.length === size) return data;
+    if (data.length !== end - start + 1) throw Error('Attachment changed during transfer.');
+    bytes.set(data, start);
+  }
+  return bytes;
+}
+
+function remoteStore(uri: vscode.Uri, saveDocument: (doc: vscode.TextDocument) => Promise<void>, views?: AttachmentViews): RemoteStore {
   const at = (path: string) => uri.with({ path, query: '', fragment: '' });
   return {
     async stat(path) {
@@ -19,13 +55,13 @@ function remoteStore(uri: vscode.Uri, saveDocument: (doc: vscode.TextDocument) =
       if (!info || info.type !== vscode.FileType.File) return;
       return { size: info.size, mtime: info.mtime };
     },
-    async read(path) { return workspace.fs.readFile(at(path)); },
+    async read(path, size) { return readAttachment(at(path), size, views?.visible(uri)); },
     async update(path, data, expected) {
       const current = await this.stat(path);
       if (!current || current.mtime !== expected.mtime || current.size !== expected.size)
         throw Error(label('远程附件已更改，已保留本地文件。','Remote attachment changed. Local file kept.') + ' ' + path);
       await workspace.fs.writeFile(at(path), data);
-      changed?.(uri, relativeHref(uri.path, path));
+      views?.changed(uri, relativeHref(uri.path, path));
     },
     async insert(name, bytes) {
       const result = await attach(uri, [{ name, data: new Uint8Array(bytes).buffer, type: '' }], false);
@@ -52,14 +88,15 @@ class Session implements vscode.Disposable {
   private running = Promise.resolve();
   private closed = false;
   private refresh = true;
+  private downloading = false;
   private noteChanges = 0;
   private notified = false;
   private conflict?: Conflict;
   private pending?: { doc: vscode.TextDocument; version: number };
 
-  constructor(private readonly uri: vscode.Uri, folder: string, changed?: AttachmentChanged) {
+  constructor(private readonly uri: vscode.Uri, folder: string, views?: AttachmentViews) {
     const root = workspace.getWorkspaceFolder(uri)?.uri.path ?? posix.dirname(uri.path);
-    this.mirror = new RemoteMirror(folder, root, uri.path, remoteStore(uri, doc => this.saveDocument(doc), changed));
+    this.mirror = new RemoteMirror(folder, root, uri.path, remoteStore(uri, doc => this.saveDocument(doc), views));
   }
 
   private async saveDocument(doc: vscode.TextDocument) {
@@ -73,8 +110,10 @@ class Session implements vscode.Disposable {
     await this.mirror.open(doc.getText());
     const note = relative(this.mirror.tree, this.mirror.file);
     const watcher = watch(this.mirror.tree, { recursive: true }, (_, path) => {
-      if (!path || path === note) this.noteChanges++;
-      this.schedule();
+      const edited = !path || path === note;
+      if (edited) this.noteChanges++;
+      // A stream of image notifications must not reset the note's save timer.
+      if (edited || !this.timer) this.schedule();
     });
     watcher.on('error', error => void window.showErrorMessage('ParaFlow · ' + error.message));
     const current = (document: vscode.TextDocument) => document.uri.toString() === this.uri.toString();
@@ -104,15 +143,19 @@ class Session implements vscode.Disposable {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.run(true).catch(error => {
-        if (!this.notified) {
-          this.notified = true;
-          void window.showWarningMessage('ParaFlow · ' + label('已保留本地修改，稍后重试。', 'Local changes kept. Retrying.') +
-            ' ' + error.message + ' · ' + this.mirror.file);
-        }
-        this.schedule(true, 10000);
-      });
+      void this.run(true).catch(error => this.retry(error));
     }, delay);
+  }
+
+  private retry(error: Error) {
+    if (this.closed) return;
+    if (!this.notified) {
+      this.notified = true;
+      void window.showWarningMessage('ParaFlow · ' + label('已保留本地修改，稍后重试。', 'Local changes kept. Retrying.') +
+        ' ' + error.message + ' · ' + this.mirror.file);
+    }
+    this.refresh = true;
+    if (!this.timer) this.schedule(true, 10000);
   }
 
   private run(background: boolean) {
@@ -137,18 +180,26 @@ class Session implements vscode.Disposable {
         }
         return;
       }
-      if (background && this.refresh) {
-        this.refresh = false;
-        const settings = workspace.getConfiguration('paraflow.external', this.uri);
-        const types = settings.get<string>('attachmentTypes', '').toLowerCase().split(/[,\s]+/).map(t => t.replace(/^\./, ''));
-        const bytes = settings.get<number>('maxAttachmentMB', 10) * 1024 * 1024;
-        // Yield between files on save. Downloading a large gallery must not queue a text edit behind it.
-        const revision = this.noteChanges;
-        if (bytes > 0) await this.mirror.download({ types, bytes }, () => this.closed || this.noteChanges !== revision);
-        if (this.noteChanges !== revision) this.refresh = true;
-      }
+      if (background && this.refresh && !this.downloading) void this.download().catch(error => this.retry(error));
       this.notified = false;
     });
+  }
+
+  private async download() {
+    this.refresh = false;
+    const settings = workspace.getConfiguration('paraflow.external', this.uri);
+    const types = settings.get<string>('attachmentTypes', '').toLowerCase().split(/[,\s]+/).map(t => t.replace(/^\./, ''));
+    const bytes = settings.get<number>('maxAttachmentMB', 10) * 1024 * 1024;
+    if (!bytes) return;
+    const revision = this.noteChanges;
+    this.downloading = true;
+    try {
+      // Network reads run independently. Serialize just the local writes with sync and conflict resolution.
+      await this.mirror.download({ types, bytes }, () => this.closed || revision !== this.noteChanges,
+        commit => this.enqueue(async () => { if (!this.closed) await commit(); }));
+    } finally { this.downloading = false; }
+    if (revision !== this.noteChanges) this.refresh = true;
+    if (this.refresh && !this.timer && !this.conflict) this.schedule();
   }
 
   private enqueue(task: () => Promise<void>) {
@@ -186,7 +237,7 @@ class Session implements vscode.Disposable {
 
 export class ExternalEditors implements vscode.Disposable {
   private sessions = new Map<string, Promise<Session>>();
-  constructor(private storage: vscode.Uri, private changed?: AttachmentChanged) {}
+  constructor(private storage: vscode.Uri, private views?: AttachmentViews) {}
   async open(doc: vscode.TextDocument, open: typeof vscode.env.openExternal) {
     // A desktop UI host can expose its local profile as vscode-userdata during Remote SSH.
     if (!workspace.isTrusted || !['file', 'vscode-userdata'].includes(this.storage.scheme))
@@ -196,7 +247,7 @@ export class ExternalEditors implements vscode.Disposable {
     let session = this.sessions.get(key);
     if (!session) {
       const folder = join(this.storage.fsPath, 'external', createHash('sha256').update(key).digest('hex').slice(0, 24));
-      const value = new Session(uri, folder, this.changed);
+      const value = new Session(uri, folder, this.views);
       session = value.start(doc).then(() => value, error => {
         value.dispose();
         this.sessions.delete(key);

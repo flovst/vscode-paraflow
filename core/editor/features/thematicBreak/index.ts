@@ -1,3 +1,4 @@
+import { searchableDecorations } from "../../searchReveal";
 import { syntaxTree } from "@codemirror/language";
 import {
   EditorSelection,
@@ -117,7 +118,7 @@ const ruleProjection = StateField.define({
     };
   },
   provide: (field) =>
-    EditorView.decorations.from(field, (value) => value.decorations),
+    searchableDecorations(field, (value) => value.decorations),
 });
 
 export function createThematicBreakExtension(): Extension {

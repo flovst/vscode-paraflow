@@ -431,7 +431,7 @@
         },
         {
           "command": "paraflow.live",
-          "when": "paraflow.active"
+          "when": "paraflow.active || (!isInDiffEditor && editorLangId == markdown && editorHasSelection && resourceExtname =~ /^\\.(md|markdown)$/i)"
         },
         {
           "command": "paraflow.reading",
@@ -846,7 +846,8 @@
               "newsprint",
               "night",
               "pixyll",
-              "whitey"
+              "whitey",
+              "custom"
             ],
             "enumItemLabels": [
               "%paraflow.theme.vscode%",
@@ -854,12 +855,21 @@
               "Newsprint",
               "Night",
               "Pixyll",
-              "Whitey"
+              "Whitey",
+              "%paraflow.theme.custom%"
             ],
             "default": "vscode",
             "description": "%paraflow.theme.description%",
             "scope": "resource",
             "order": 1
+          },
+          "paraflow.appearance.customTheme": {
+            "type": "string",
+            "default": "",
+            "pattern": "^(?:[0-9a-f]{20}(?::[1-9][0-9]*)?)?$",
+            "description": "%paraflow.appearance.customTheme.description%",
+            "scope": "resource",
+            "order": 2
           },
           "paraflow.appearance.colorScheme": {
             "type": "string",
@@ -1305,6 +1315,21 @@
         "title": "%paraflow.group.math%",
         "order": 5,
         "properties": {
+          "paraflow.math.engine": {
+            "type": "string",
+            "enum": [
+              "katex",
+              "mathjax"
+            ],
+            "enumItemLabels": [
+              "KaTeX",
+              "MathJax"
+            ],
+            "default": "katex",
+            "description": "%paraflow.math.engine.description%",
+            "scope": "resource",
+            "order": 0
+          },
           "paraflow.math.extendedCommands": {
             "type": "boolean",
             "default": true,
@@ -1482,10 +1507,16 @@
     "@lezer/common": "1.5.2",
     "@lezer/highlight": "1.2.3",
     "@lezer/markdown": "1.7.2",
+    "@viz-js/viz": "3.32.0",
     "@vscode/codicons": "0.0.46-24",
+    "abcjs": "6.7.3",
+    "css-tree": "3.1.0",
+    "echarts": "6.1.0",
     "entities": "6.0.1",
+    "fflate": "0.8.3",
     "github-slugger": "^2.0.0",
     "katex": "0.16.47",
+    "mathjax-full": "3.2.2",
     "mermaid": "12.4.0",
     "micromark-util-decode-string": "2.0.1",
     "rehype-sanitize": "^6.0.0",
@@ -1500,6 +1531,7 @@
     "yaml": "2.8.3"
   },
   "devDependencies": {
+    "@types/css-tree": "2.3.11",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
     "@types/node": "^22.15.17",

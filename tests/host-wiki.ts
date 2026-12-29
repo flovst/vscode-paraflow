@@ -74,7 +74,13 @@ export async function testWiki(api: any, root: vscode.Uri, waitFor: (f: () => bo
     }, 'Wiki completion ready for ' + accept + ' · ' + label);
     return (await edit({ key: accept })).text as string;
   };
-  const first = await complete({ position: text.length, input: '[[章节' }, topic, 'Tab');
+  // The tab can be active before VS Code has handed keyboard focus back to its iframe.
+  await edit({ position: text.length });
+  await waitFor(async () => {
+    const state = await edit();
+    return state.focus.includes('cm-content') && state.selection.head === text.length;
+  }, 'source caret after following a Wiki link');
+  const first = await complete({ input: '[[章节' }, topic, 'Tab');
   assert.equal(first, text + '[[章节 1]]');
   await vscode.commands.executeCommand('paraflow.live');
   await waitFor(() => api.modeStatus().mode === 'LivePreview', 'live');

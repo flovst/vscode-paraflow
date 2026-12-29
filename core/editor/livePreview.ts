@@ -1,3 +1,4 @@
+import { revealSearchMatch } from "./searchReveal";
 import { EDITOR_TYPOGRAPHY } from "./themes/appearance";
 import { CODE_FONT_FAMILY } from "./themes/documentThemes";
 import {
@@ -1288,7 +1289,7 @@ function viewportDecorationSet(
     frozenInlineRanges,
   );
   return {
-    decorations: decorationsFromDescriptors(descriptors),
+    decorations: revealSearchMatch(state, decorationsFromDescriptors(descriptors)),
     activeInlineRanges,
   };
 }

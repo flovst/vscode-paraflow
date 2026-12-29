@@ -1,5 +1,5 @@
 import type { CodeBlockOptions } from "../editor/features/codeBlock/state";
-import { paintMermaid, isMermaidLanguage, type MermaidPreviewRenderer } from "../editor/mermaidPreview";
+import { paintDiagram, diagramKind, diagramLabels, type DiagramRenderer } from "../editor/mermaidPreview";
 import {
   CODE_TOKEN_COLORS,
   CODE_TOKEN_CSS,
@@ -114,7 +114,7 @@ export function createCodeBlockDisplay(
   options: CodeBlockOptions,
   copyText: (text: string) => Promise<void>,
   onError: (error: unknown) => void,
-  renderMermaid?: MermaidPreviewRenderer,
+  renderDiagram?: DiagramRenderer,
 ): () => void {
   const cleanups: (() => void)[] = [];
   for (const pre of root.querySelectorAll(
@@ -168,11 +168,12 @@ export function createCodeBlockDisplay(
     );
     pre.insertBefore(scroller, code);
     scroller.append(code);
-    if (renderMermaid && isMermaidLanguage(language)) {
+    const kind = diagramKind(language);
+    if (renderDiagram && kind) {
       const output = document.createElement("span");
       output.className = "paraflow-mermaid-preview";
       pre.append(output);
-      const stop = paintMermaid(output, renderMermaid, payload, image => {
+      const stop = paintDiagram(output, renderDiagram, kind, payload, image => {
         pre.classList.toggle("paraflow-rendered-diagram", !!image);
         if (image) output.replaceChildren(image);
         else output.replaceChildren();
@@ -209,7 +210,7 @@ export function createCodeBlockDisplay(
       label.className = "paraflow-reading-code-language";
       label.dataset.position = options.languagePosition;
       label.textContent =
-        language.toLowerCase() === "mermaid" ? "Mermaid" : language;
+        kind ? diagramLabels[kind] : language;
       pre.append(label);
     }
     const button = document.createElement("button");

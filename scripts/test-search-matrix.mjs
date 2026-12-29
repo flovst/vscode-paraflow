@@ -23,7 +23,7 @@ document.body.innerHTML = '<main id="editor"></main>';
 document.body.dataset.resourceBase = 'https://paraflow.test/';
 document.body.dataset.katexCss = 'data:text/css,';
 const core = window.eval(await fs.readFile('dist/editor-core.js', 'utf8') + '\nParaFlowEditor;');
-let text = '# Search\n\nOrdinaryNeedle\n\n| A | B |\n| --- | --- |\n| LeftNeedle | RightNeedle |\n\n<table>\n<tr><td>HtmlNeedle</td><td>中文</td></tr>\n</table>\n\n> [!note]- Folded\n> FoldedNeedle\n\n<!-- HiddenNeedle -->\n\n```js\nconst CodeNeedle = 1;\n```\n\n\n\nEndNeedle\n';
+let text = '# Search\n\nOrdinaryNeedle\n\n中文💡 [Repeat](path/Repeat.md) **Repeat**\n\n$MathNeedle$\n\n- [x] completed\n\n***\n\n| A | B |\n| --- | --- |\n| LeftNeedle | RightNeedle |\n\n<table>\n<tr><td>HtmlNeedle</td><td>中文</td></tr>\n</table>\n\n> [!note]- Folded\n> FoldedNeedle\n\n<!-- HiddenNeedle -->\n\n```js\nconst CodeNeedle = 1;\n```\n\n\n\nEndNeedle\n';
 let revision = 0;
 const subscribers = new Set(), errors = [];
 window.addEventListener('error', event => errors.push(String(event.error?.stack ?? event.message)));
@@ -37,7 +37,13 @@ const binding = core.mount('live', document.querySelector('#editor'), session, e
 await new Promise(resolve => setTimeout(resolve, 200));
 assert.ok(document.querySelector('.paraflow-html-table'), 'plain HTML table is enabled by the host resource context');
 assert.equal(document.querySelector('.cm-content').textContent.includes('FoldedNeedle'), false, 'folded content starts hidden');
-binding.toggleFind();
+const findKey = (target, shiftKey) => target.dispatchEvent(new window.KeyboardEvent('keydown', {
+  key: 'f', code: 'KeyF', keyCode: 70, ctrlKey: true, shiftKey, bubbles: true, cancelable: true,
+}));
+const content = document.querySelector('.cm-content');
+assert.equal(findKey(content, true), true, 'workspace search stays with VS Code');
+assert.equal(document.querySelector('input[name="search"]'), null);
+assert.equal(findKey(content, false), false, 'Ctrl+F opens document search');
 const search = document.querySelector('input[name="search"]');
 function find(value) {
   search.value = value; search.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -56,11 +62,32 @@ assert.equal(blank.anchor, blank.head, 'empty-line match is a source cursor');
 assert.ok(blank.head === 0 || text[blank.head - 1] === '\n');
 assert.ok(blank.head === text.length || text[blank.head] === '\n', 'visual spacing is never a match');
 binding.toggleFind();
+for (const mode of ['live', 'source']) {
+  binding.setMode(mode);
+  const before = binding.viewState().selection;
+  binding.revealSourceRange(text.indexOf('EndNeedle'));
+  assert.deepEqual(binding.viewState().selection, before, 'preview keeps the editing selection');
+  for (const word of ['# Search', 'Repeat.md', 'Repeat', '**Repeat**', 'MathNeedle', '[x]', '***',
+    '> [!note]', 'HtmlNeedle', 'HiddenNeedle', '```js', '```', 'CodeNeedle', 'LeftNeedle | RightNeedle']) {
+    const anchor = text.lastIndexOf(word), head = anchor + word.length;
+    binding.revealSourceRange({ anchor, head });
+    assert.deepEqual({ ...binding.viewState().selection }, { anchor, head });
+    if (mode === 'live' && word.startsWith('```')) {
+      assert.equal(document.querySelector('.paraflow-code-row'), null);
+      assert.ok(document.querySelector('.cm-content').textContent.includes('```jsconst CodeNeedle = 1;```'));
+    }
+    if (mode === 'live' && word === 'CodeNeedle') assert.ok(document.querySelector('.paraflow-code-row'), 'code preview returns');
+    assert.equal([...document.querySelectorAll('.cm-content .paraflow-source-hit')].map(e => e.textContent).join(''), word, mode + ' exact source highlight');
+  }
+}
+assert.equal(revision, 0);
+binding.setMode('live');
 binding.restoreViewState({ selection: { anchor: 0, head: 0 } });
+assert.equal(document.querySelector('.paraflow-source-hit'), null, 'editing clears source highlight');
 assert.ok(document.querySelector('.paraflow-html-table'), 'HTML preview returns after leaving a match');
 const target = binding.htmlTableTarget(text.indexOf('<table>'));
 assert.ok(target);
-const inputAt = text.indexOf('中文') + 2;
+const inputAt = text.indexOf('中文', text.indexOf('<table>')) + 2;
 assert.equal(binding.htmlTableCellInput(target, 0, 1, inputAt, inputAt, '你', 'composition').kind, 'applied');
 assert.ok(text.includes('<td>中文你</td>'), 'HTML cell edit commits source without changing tags');
 const htmlCell = document.querySelector('.paraflow-html-table tr td:last-child [contenteditable="true"]');
@@ -106,4 +133,4 @@ await leave;
 assert.ok(text.includes('<td>中文你你n你</td>'), 'interrupted HTML preedit and next native commit both survive');
 assert.deepEqual(errors, []);
 binding.destroy(); await window.happyDOM.close();
-console.log('Search matrix: HTML render/edit, cross-cell source, folded/hidden/code matches and real empty-line regexp passed.');
+console.log('Search matrix: source ranges, hidden markers, math, HTML editing, folded/cross-cell matches and empty lines passed.');

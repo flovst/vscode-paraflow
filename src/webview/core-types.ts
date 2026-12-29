@@ -8,6 +8,7 @@ export interface EditorBinding extends Partial<Pick<import('../../core/editor/co
   'contextState' | 'selection' | 'insertTable' | 'runCommand' | 'canEditInlineMarkdown'>> {
   focus(): Promise<void>;
   navigateFragment?(fragment: string): void;
+  revealSourceRange(target: number | ViewPosition['selection']): void;
   prepareToLeave(): void | Promise<void>;
   whenInputSettled(): void | Promise<void>;
   restoreEditingSelection(selection: { anchor: number; head: number }, history?: { before: string }): void;

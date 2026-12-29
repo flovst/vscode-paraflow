@@ -2,7 +2,7 @@
 
 [文档索引](../../README.zh.md) · [English](../EN/math.en.md)
 
-ParaFlow 使用内置 KaTeX 样式和字体离线渲染行内公式与公式块。颜色和字号跟随[正文主题](themes.zh.md)。
+ParaFlow 默认使用 KaTeX 离线渲染公式。将 `paraflow.math.engine` 设为 `mathjax`，即可在实时预览和阅读视图中使用 MathJax。颜色和字号跟随[正文主题](themes.zh.md)。
 
 ## 使用
 
@@ -18,6 +18,7 @@ https://github.com/user-attachments/assets/fd78f7bd-c333-46cd-90de-64f63b0bd5fc
 
 | 设置 | 默认值 | 作用 |
 | --- | --- | --- |
+| `paraflow.math.engine` | `katex` | 选择 KaTeX 或 MathJax（`mathjax`）。 |
 | `paraflow.math.extendedCommands` | `true` | 启用扩展简写，例如用 `\Q` 表示 `\mathbb{Q}`。 |
 | `paraflow.math.documentMacros` | `true` | 允许同一文档的后续公式使用前面定义的宏，也会加载受信任工作区中的宏文件。 |
 | `paraflow.math.numbering` | `ams` | `ams` 为 `equation`、`align` 等环境编号。`all` 将普通公式块也纳入编号范围，`none` 只保留手动标签。 |
@@ -43,7 +44,7 @@ $$
 
 开启文档宏后，受信任工作区的每个文件夹分别使用自己的 `.vscode/paraflow/preamble.sty`。在命令面板（`Ctrl+Shift+P`）中搜索 **ParaFlow**。
 
-1. 运行**打开工作区数学宏文件 (preamble.sty)**，打开或创建 UTF-8 文件。只写入 KaTeX 宏定义，例如 `\newcommand{\setof}[1]{\left\{#1\right\}}`。
+1. 运行**打开工作区数学宏文件 (preamble.sty)**，打开或创建 UTF-8 文件。只写入宏定义，例如 `\newcommand{\setof}[1]{\left\{#1\right\}}`。
 2. 每次手动编辑后，保存文件并运行**重新加载工作区数学宏**。可在该文件夹的 Markdown 文档中输入 `$\setof{a,b}$` 试用。
 3. 要在文件夹之间迁移宏，可使用**导出工作区数学宏**和**导入工作区数学宏**。导入成功后立即生效。导出只复制已保存的宏文件。
 

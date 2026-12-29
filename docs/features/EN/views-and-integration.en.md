@@ -48,6 +48,7 @@ Right-click a link or image to open it or copy its address. A code block offers 
 [Watch the video](../assets/videos/views/search-and-themes.mp4)
 
 - Press `Ctrl+F` to search the Markdown source and `Enter` to jump to a match. You can match case, use regular expressions and replace text in editable views. All three views include comments, folded callouts and tables in the search. A table shows its source while a match is active and returns to preview when you move on.
+- If a search result opens in VS Code’s text editor, keep the match selected and run `ParaFlow: LivePreview` from the Command Palette. ParaFlow highlights the same text, including hidden Markdown such as a link destination.
 - **Copy and paste:** LivePreview defaults to `smart` paste to preserve rich text and Markdown structure, whereas SourceMode defaults to `exact` plain-text paste; each view can be configured independently.
 
 ## Native file sync, input safety, and external open

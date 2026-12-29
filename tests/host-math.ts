@@ -96,7 +96,7 @@ async function testMathFolders(api: any, folders: readonly vscode.WorkspaceFolde
       assert.equal(api.modeStatus().uri, key);
       await waitFor(async () => {
         const data = JSON.parse(await api.testDocument(key, { math: {} }));
-        return data.reading === reading && data.workspace === expected && data.errors === 0;
+        return data.engine === (root === folders[1].uri ? 'mathjax' : 'katex') && data.reading === reading && data.workspace === expected && data.errors === 0;
       }, 'expected ' + expected + ' in ' + key);
       assert.equal(doc.getText(), source);
       assert.equal(doc.isDirty, false);
@@ -107,7 +107,10 @@ async function testMathFolders(api: any, folders: readonly vscode.WorkspaceFolde
   };
   const a = await setup(folders[0].uri, 'A');
   const b = await setup(folders[1].uri, 'B');
+  const second = vscode.workspace.getConfiguration('paraflow.math', folders[1].uri);
+  const priorEngine = second.inspect('engine')?.workspaceFolderValue;
   try {
+    await second.update('engine', 'mathjax', vscode.ConfigurationTarget.WorkspaceFolder);
     await a.show();
     // The first folder was already used by the host smoke test before its macro file existed.
     await vscode.commands.executeCommand('paraflow.reloadMathPreamble');
@@ -130,6 +133,7 @@ async function testMathFolders(api: any, folders: readonly vscode.WorkspaceFolde
     await a.check('C');
     console.log('MATH MULTIROOT PASS: identical names, separate macro caches, active-folder reload in live and reading');
   } finally {
+    await second.update('engine', priorEngine, vscode.ConfigurationTarget.WorkspaceFolder);
     const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
       tab.input instanceof vscode.TabInputCustom && [a.key, b.key].includes(tab.input.uri.toString()));
     if (tabs.length) await vscode.window.tabGroups.close(tabs);
@@ -139,9 +143,9 @@ async function testMathFolders(api: any, folders: readonly vscode.WorkspaceFolde
 export async function testMath(api: any, root: vscode.Uri, waitFor: WaitFor) {
   const extension = vscode.extensions.getExtension('flovst.paraflow')!;
   const group = extension.packageJSON.contributes.configuration.find((item: {id: string}) => item.id === 'paraflow.math');
-  const names = ['extendedCommands', 'documentMacros', 'numbering', 'references'];
+  const names = ['engine', 'extendedCommands', 'documentMacros', 'numbering', 'references'];
   const mathSettings = vscode.workspace.getConfiguration('paraflow.math', root);
-  assert.deepEqual(names.map(name => mathSettings.inspect(name)?.defaultValue), [true, true, 'ams', false]);
+  assert.deepEqual(names.map(name => mathSettings.inspect(name)?.defaultValue), ['katex', true, true, 'ams', false]);
   const numbering = group.properties['paraflow.math.numbering'];
   assert.deepEqual(numbering.enum, ['none', 'ams', 'all']);
   for (const locale of ['package.nls.json', 'package.nls.zh-cn.json']) {
@@ -170,17 +174,17 @@ export async function testMath(api: any, root: vscode.Uri, waitFor: WaitFor) {
   await writeFile(uri.fsPath, source, { flag: 'wx' });
   const config = vscode.workspace.getConfiguration('paraflow', uri);
   const set = (name: string, value: unknown) => config.update(name, value, vscode.ConfigurationTarget.Workspace);
-  const settings = ['theme', 'appearance.colorScheme', 'math.numbering', 'math.references'];
+  const settings = ['math.engine', 'theme', 'appearance.colorScheme', 'math.numbering', 'math.references'];
   const original = settings.map(name => config.inspect(name)?.workspaceValue);
   const doc = await vscode.workspace.openTextDocument(uri);
   const version = doc.version;
   const state = () => api.editorStatus().find((entry: any) => entry.uri === key);
   const read = async (focus?: number) => JSON.parse(await api.testDocument(key, { math: { focus } }));
-  const check = async (reading: boolean, theme: string, workspace: string) => {
+  const check = async (reading: boolean, theme: string, workspace: string, engine = 'katex') => {
     let info: Awaited<ReturnType<typeof read>>;
     await waitFor(async () => {
       info = await read();
-      return info.reading === reading && info.theme === theme && info.workspace === workspace;
+      return info.engine === engine && info.reading === reading && info.theme === theme && info.workspace === workspace;
     }, 'math mode, theme and workspace macro');
     console.log('MATH VIEW', JSON.stringify(info));
     assert.equal(info.errors, 0);
@@ -246,6 +250,16 @@ export async function testMath(api: any, root: vscode.Uri, waitFor: WaitFor) {
     await vscode.commands.executeCommand('paraflow.live');
     const dark = await check(false, 'night', expected);
     assert.notEqual(light, dark, 'rendered table math follows the active theme');
+    await set('math.engine', 'mathjax');
+    await check(false, 'night', expected, 'mathjax');
+    assert.equal((await tooltip(source.indexOf('$\\myvec{x}$') + 2, true)).rendered, 'x');
+    await tooltip(0, false);
+    await vscode.commands.executeCommand('paraflow.reading');
+    await check(true, 'night', expected, 'mathjax');
+    await set('math.engine', 'katex');
+    await check(true, 'night', expected);
+    await vscode.commands.executeCommand('paraflow.live');
+    await check(false, 'night', expected);
     const focus = source.lastIndexOf('$\\myvec{x}$') + 2;
     const layout = await read(focus);
     console.log('MATH TABLE columns, row height, following text Y', JSON.stringify(layout));

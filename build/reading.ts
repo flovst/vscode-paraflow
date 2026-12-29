@@ -1,4 +1,4 @@
-import { renderMermaid } from './mermaid';
+import { renderDiagram } from './mermaid';
 import { attachmentUrl } from '../src/webview/attachments';
 import { editorDisplay } from './preferences';
 import { createCalloutIcon } from '../core/editor/features/callout/appearance';
@@ -69,7 +69,7 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
   let options = codeDisplayOptions(editorDisplay.get());
   let renderedMath = editorDisplay.get().math;
   function paintCode() {
-    disposeCode = createCodeBlockDisplay(article, options, text => navigator.clipboard.writeText(text), onError, renderMermaid);
+    disposeCode = createCodeBlockDisplay(article, options, text => navigator.clipboard.writeText(text), onError, renderDiagram);
   }
   const stopSettings = editorDisplay.subscribe(() => {
     applyBlockStyles();
@@ -163,12 +163,69 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
   const scrollIntentEvents = ['wheel', 'pointerdown', 'keydown', 'touchstart'];
   for (const name of scrollIntentEvents) root.addEventListener(name, cancelPendingAnchor, true);
   article.addEventListener('load', applyPendingAnchor, true);
-  function reveal(offset: number) {
+  let marked: HTMLElement | undefined, outlined: Element | undefined;
+  function clearMatch() {
+    excerpt.hidden = true;
+    excerpt.replaceChildren();
+    if (marked) {
+      const parent = marked.parentNode;
+      marked.replaceWith(...marked.childNodes);
+      parent?.normalize();
+      marked = undefined;
+    }
+    outlined?.classList.remove('reading-search-match');
+    outlined = undefined;
+  }
+  function reveal(offset: number, highlight = true) {
     cancelPendingAnchor();
     const block = locate(offset); if (!block) return;
     for (let e: Element | null = block; e && e !== article; e = e.parentElement) if (e.tagName === 'DETAILS') e.setAttribute('open', '');
-    root.querySelectorAll('.reading-search-match').forEach(e => e.classList.remove('reading-search-match'));
-    block.classList.add('reading-search-match'); block.scrollIntoView?.({ block: 'center' });
+    if (highlight) {
+      outlined?.classList.remove('reading-search-match');
+      outlined = block;
+      outlined.classList.add('reading-search-match');
+    }
+    block.scrollIntoView?.({ block: 'center' });
+    return block;
+  }
+  // Mark only literal text with a known source position. A URL can have the same
+  // spelling as its label. Never guess which occurrence a rendered string came from.
+  function markText(block: Element, from: number, to: number) {
+    for (const parent of [block, ...block.querySelectorAll('[data-md-text-starts]')]) {
+      const starts = parent.getAttribute('data-md-text-starts')?.split(',').map(Number);
+      let index = 0;
+      for (const node of parent.childNodes) {
+        if (node.nodeType !== 3) continue;
+        const at = starts ? starts[index++] : Number(parent.getAttribute('data-md-source-from') ?? -1);
+        const text = node.textContent ?? '';
+        if (at < 0 || from < at || to > at + text.length || text !== source.slice(at, at + text.length)) continue;
+        marked = document.createElement('mark');
+        marked.className = 'paraflow-source-hit';
+        marked.textContent = text.slice(from - at, to - at);
+        node.replaceWith(text.slice(0, from - at), marked, text.slice(to - at));
+        marked.scrollIntoView?.({ block: 'center' });
+        return true;
+      }
+    }
+    return false;
+  }
+  function showMatch(selection: ViewPosition['selection'], external = false) {
+    clearMatch();
+    selected = selection;
+    const from = Math.min(selected.anchor, selected.head), to = Math.max(selected.anchor, selected.head);
+    const block = reveal(from, false);
+    const inline = external && (from === to || (block && markText(block, from, to)));
+    if (!inline) {
+      outlined = block;
+      outlined?.classList.add('reading-search-match');
+      const mark = document.createElement('mark');
+      mark.textContent = source.slice(from, to) || '↵';
+      if (external) mark.className = 'paraflow-source-hit';
+      excerpt.replaceChildren(source.slice(Math.max(0, from - 35), from), mark, source.slice(to, to + 35));
+      excerpt.hidden = false;
+      excerpt.scrollLeft = Math.max(0, mark.offsetLeft - excerpt.clientWidth / 3);
+    }
+    onSelection?.();
   }
   function find(navigate = false, backwards = false) {
     const query = new SearchQuery({ search: search.input.value, caseSensitive: isPressed(search.matchCase), wholeWord: isPressed(search.wholeWord), regexp: isPressed(search.regexp) });
@@ -180,26 +237,23 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
     }
     index = matches.length ? (navigate ? (index + (backwards ? -1 : 1) + matches.length) % matches.length : 0) : -1;
     search.showResult(index + 1, matches.length, !query.valid);
-    excerpt.hidden = index < 0;
-    if (index >= 0) {
-      selected = matches[index]; reveal(selected.anchor);
-      excerpt.replaceChildren(document.createTextNode(source.slice(Math.max(0, selected.anchor - 35), selected.anchor)));
-      const mark = document.createElement('mark'); mark.textContent = source.slice(selected.anchor, selected.head) || '↵'; excerpt.append(mark, document.createTextNode(source.slice(selected.head, selected.head + 35)));
-      onSelection?.();
-    }
+    if (index >= 0) showMatch(matches[index]);
+    else clearMatch();
   }
-  function close() { search.dom.hidden = true; excerpt.hidden = true; root.querySelectorAll('.reading-search-match').forEach(e => e.classList.remove('reading-search-match')); root.focus(); }
+  function close() { search.dom.hidden = true; clearMatch(); root.focus(); }
+  root.addEventListener('click', () => { if (search.dom.hidden && (marked || outlined || !excerpt.hidden)) clearMatch(); });
   search.input.addEventListener('input', () => find());
   for (const toggle of [search.matchCase, search.wholeWord, search.regexp]) toggle.addEventListener('click', () => find());
   search.next.onclick = () => find(true); search.previous.onclick = () => find(true, true); search.close.onclick = close;
   search.dom.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); find(true, e.shiftKey); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
   root.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && search.dom.hidden) clearMatch();
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
-    if (key === 'f') { e.preventDefault(); e.stopPropagation(); toggleFind(); }
+    if (key === 'f' && !e.shiftKey && !e.altKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); toggleFind(); }
     else if ((key === 'z' || key === 'y') && e.target !== search.input) { e.preventDefault(); e.stopPropagation(); }
   });
-  function toggleFind() { search.dom.hidden = false; search.input.focus(); search.input.select(); return true; }
+  function toggleFind() { if (search.dom.hidden) clearMatch(); search.dom.hidden = false; search.input.focus(); search.input.select(); return true; }
   for (const name of ['beforeinput', 'paste', 'drop', 'cut', 'dragstart']) article.addEventListener(name, e => { e.preventDefault(); e.stopPropagation(); });
   function render() {
     if (!active) return;
@@ -212,6 +266,7 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
     }
     const wasTop = root.scrollTop <= 0;
     const anchor = revision >= 0 ? captureScrollAnchor() : undefined;
+    clearMatch();
     revision = snapshot.revision; source = snapshot.editorText;
     disposeCode();
     const result = renderMarkdown(source, { ...context, blockDisplay }); article.innerHTML = result.html;
@@ -241,8 +296,14 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
   document.addEventListener('selectionchange', selectionChange);
   const unsubscribe = session.subscribe(() => { try { render(); } catch (e) { onError(e); } }); render();
   return { focus: async () => root.focus({ preventScroll: true }), prepareToLeave() {}, whenInputSettled() {}, destroy() { cancelPendingAnchor(); for (const name of scrollIntentEvents) root.removeEventListener(name, cancelPendingAnchor, true); article.removeEventListener('load', applyPendingAnchor, true); stopSettings(); unsubscribe(); disposeCode(); document.removeEventListener('selectionchange', selectionChange); search.destroy(); root.remove(); },
-    setMode() {}, setActive(value) { active = value; if (active) render(); }, toggleFind, revision: () => revision, applyEdit: () => false,
+    setMode() {}, setActive(value) { active = value; if (active) render(); else if (search.dom.hidden) clearMatch(); }, toggleFind, revision: () => revision, applyEdit: () => false,
+    revealSourceRange(target) {
+      if (typeof target === 'number') { reveal(target, false); return; }
+      search.dom.hidden = true;
+      showMatch(target, true);
+    },
     navigateFragment(fragment: string) {
+      clearMatch();
       cancelPendingAnchor();
       fragmentTarget(fragment, encodeURIComponent(fragment))?.scrollIntoView();
     },
@@ -251,7 +312,7 @@ export const mountReading: CoreAPI['mountReading'] = (parent, session, onError, 
       return { selection: selected, scrollTop: root.scrollTop, scrollLeft: root.scrollLeft, ...(scrollAnchor ? { scrollAnchor } : {}), topOffset: root.scrollTop <= 0 ? 0 : (scrollAnchor?.position ?? topOffset()) };
     },
     selectionText: () => { const s = document.getSelection(); return s && article.contains(s.anchorNode) && article.contains(s.focusNode) ? s.toString() : ''; },
-    restoreEditingSelection(s) { selected = s; reveal(s.head); },
+    restoreEditingSelection(s) { clearMatch(); selected = s; reveal(s.head); },
     restoreViewState(state) {
       if (state.selection) selected = state.selection;
       const left = state.scrollLeft ?? 0;

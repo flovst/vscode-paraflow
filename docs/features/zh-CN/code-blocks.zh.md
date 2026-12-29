@@ -24,9 +24,9 @@ https://github.com/user-attachments/assets/b255ef02-e3bb-4482-b258-900c5c589764
 
 开启自动折行（默认开启）时，超长代码行会在代码块容器内自动换为多行显示，行为与 VS Code 编辑器的 Word Wrap 一致；关闭后则显示横向滚动条。
 
-## Mermaid 图表
+## 图表与乐谱
 
-将围栏代码块的语言设为 `mermaid`。ParaFlow 在本地绘制图表，配色跟随正文主题。
+将围栏代码块的语言设为 `mermaid`、`dot` 或 `graphviz`（DOT）、`echarts`（JSON 配置）或 `abc`（乐谱）。ParaFlow 在本地绘制预览，配色跟随正文主题。
 
 ~~~mermaid
 flowchart LR
@@ -34,6 +34,14 @@ flowchart LR
 ~~~
 
 在实时预览中单击图表，源码下方会显示随输入更新的预览。遇到语法错误时可以直接修改源码，修正后图表会重新显示。光标移出代码块后只保留图表。阅读视图显示图表，源码视图保留完整围栏。
+
+~~~dot
+digraph { 笔记 -> 草稿 -> 审阅 }
+~~~
+
+~~~echarts
+{"xAxis":{"data":["A","B"]},"yAxis":{},"series":[{"type":"bar","data":[3,5]}]}
+~~~
 
 ## 设置
 

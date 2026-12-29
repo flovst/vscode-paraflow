@@ -37,7 +37,9 @@ https://github.com/user-attachments/assets/bdbbe12a-9635-4876-8ab1-59ded1e95fd9
 
 在受信任的本地或 Remote SSH 工作区中，向已保存的笔记粘贴截图、拖入文件，或运行 **ParaFlow: 插入附件…**。默认情况下，`实验记录.md` 的附件会放在同级的 `实验记录.assets` 文件夹中。截图按笔记名和时间命名，拖入的文件保留原名，遇到重名时追加序号，如 `图 1.png`。
 
-将 `paraflow.attachments.directory` 设为 `images/{{noteFileName}}` 可按笔记分目录，设为 `/images/{{date}}` 可在工作区根目录按日期存放。将 `paraflow.attachments.fileName` 设为 `{{timestamp}}-{{originalFileName}}` 可在原名前添加时间戳，扩展名自动保留。在 VS Code 中移动或重命名笔记时，引用的笔记专属目录随笔记移动，共享目录保留原位，笔记内的链接同步更新。
+将 `paraflow.attachments.directory` 设为 `images/{{noteFileName}}` 可按笔记分目录，设为 `/images/{{date}}` 可在工作区根目录按日期存放。将 `paraflow.attachments.fileName` 设为 `{{timestamp}}-{{originalFileName}}` 可在原名前添加时间戳，扩展名自动保留。在 VS Code 中移动或重命名笔记时，笔记专属的附件目录随之移动，重名时自动追加序号。共享目录保留原位。
+
+在同一工作区根目录内移动整个文件夹时，其他笔记中指向这些附件的相对链接也会更新。
 
 图片会插入为 Markdown 图片，其他文件会插入相对链接。撤销会移除插入的 Markdown，已保存的文件仍然保留。
 

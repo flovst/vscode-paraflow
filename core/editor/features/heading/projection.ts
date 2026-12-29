@@ -1,3 +1,4 @@
+import { searchableDecorations } from "../../searchReveal";
 import { EDITOR_TYPOGRAPHY } from "../../themes/appearance";
 import { invertedEffects, isolateHistory } from "@codemirror/commands";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
@@ -677,10 +678,7 @@ export function createHeadingProjectionExtension(): Extension {
         },
       },
     }),
-    EditorView.decorations.compute(
-      [headingState],
-      (state) => state.field(headingState).decorations,
-    ),
+    searchableDecorations(headingState, (value) => value.decorations),
     Prec.highest(
       keymap.of([
         {

@@ -6,7 +6,7 @@ import { references, relativeHref, replaceReferences, within } from './attachmen
 export interface Stamp { size: number; mtime: number }
 export interface RemoteStore {
   stat(path: string): Promise<Stamp | undefined>;
-  read(path: string): Promise<Uint8Array>;
+  read(path: string, size: number): Promise<Uint8Array>;
   update(path: string, data: Uint8Array, expected: Stamp): Promise<void>;
   insert(name: string, bytes: Uint8Array): Promise<string>;
   save(expected: string, next: string): Promise<void>;
@@ -175,7 +175,8 @@ export class RemoteMirror {
     await this.persist();
   }
 
-  async download(limits: Limits, interrupted: () => boolean) {
+  async download(limits: Limits, interrupted: () => boolean,
+    commit: (apply: () => Promise<void>) => Promise<void> = apply => apply()) {
     const visited = new Set<string>();
     let updated = false;
     try {
@@ -192,15 +193,19 @@ export class RemoteMirror {
         await this.ensureParent(file);
         const local = await localStat(file);
         if (local && (!asset || !equal(local, asset.local) || equal(remote, asset.remote))) continue;
-        const bytes = await this.store.read(target);
+        if (interrupted()) return;
+        const bytes = await this.store.read(target, remote.size);
         if (bytes.length !== remote.size || !equal(await this.store.stat(target), remote)) continue;
-        const current = await localStat(file);
-        // Keep a completed transfer and yield before the next file. Never replace a local edit.
-        if (local ? !equal(current, local) : current) continue;
-        await writeFile(file, bytes, { flag: local ? 'w' : 'wx' });
-        this.state.assets[path] = { target, local: (await localStat(file))!, remote };
-        updated = true;
+        await commit(async () => {
+          // A local save or an upload may have completed while the bytes were in flight.
+          if (this.state.assets[path] !== asset) return;
+          const current = await localStat(file);
+          if (local ? !equal(current, local) : current) return;
+          await writeFile(file, bytes, { flag: local ? 'w' : 'wx' });
+          this.state.assets[path] = { target, local: (await localStat(file))!, remote };
+          updated = true;
+        });
       }
-    } finally { if (updated) await this.persist(); }
+    } finally { if (updated) await commit(() => this.persist()); }
   }
 }

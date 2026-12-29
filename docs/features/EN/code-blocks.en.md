@@ -24,9 +24,9 @@ Type ` ``` ` followed by a language identifier (such as ` ```typescript `) and p
 
 When word wrap is enabled (on by default), long code lines wrap cleanly inside the code block container just like VS Code's editor Word Wrap; turning it off displays a horizontal scrollbar instead.
 
-## Mermaid diagrams
+## Diagrams and notation
 
-Use `mermaid` as the language of a fenced code block. ParaFlow renders the diagram locally and follows the content theme.
+Use `mermaid`, `dot` or `graphviz` (DOT), `echarts` (JSON options), or `abc` (music notation) on the opening fence. ParaFlow renders the preview locally and follows the content theme.
 
 ~~~mermaid
 flowchart LR
@@ -34,6 +34,14 @@ flowchart LR
 ~~~
 
 In LivePreview, click the diagram to reveal the source and a preview that updates as you type. If the diagram has a syntax error, edit the source to restore the preview. Move the caret outside the block to show the diagram on its own. ReadingView displays the diagram and SourceMode shows the complete fence.
+
+~~~dot
+digraph { Notes -> Draft -> Review }
+~~~
+
+~~~echarts
+{"xAxis":{"data":["A","B"]},"yAxis":{},"series":[{"type":"bar","data":[3,5]}]}
+~~~
 
 ## Settings
 

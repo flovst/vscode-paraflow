@@ -19,6 +19,21 @@ ParaFlow 提供跟随 VS Code 宿主配色以及 5 套离线内置的经典 Typo
 
 五套内置主题、配套字体和 KaTeX 公式字体都随插件提供，可以离线使用。
 
+## 导入主题
+
+在 **ParaFlow 主题管理** 中点击 **导入 ZIP…**，预览样例后点击 **应用**。点击内置主题卡片即可切换回来。多主题包可在下拉列表中逐一预览。**导出 ZIP…** 会保存完整原包，包括其他配色、字体和图片。
+
+ZIP 中可以放一个 CSS 文件，或使用包含 `theme.json` 和 `theme.css` 的 ParaFlow 主题包，也可附带 `overrides.css`。字体和图片使用包内相对路径，例如 `url(assets/body.woff2)`。最多支持 2,000 个条目和 64 MiB。正文配色、字体和标题会映射到编辑和阅读视图。
+
+## CSS 片段
+
+在受信任的工作区中，进入主题管理，点击 **打开目录**，将 `.css` 文件放进当前根目录的 `.vscode/paraflow/snippets`。点击 **刷新列表**，勾选要启用的片段。保存文件即可看到改动。每个根目录分别记住开关，启用的片段按文件名顺序加载。
+
+```css
+:root { --paraflow-accent: #397864; }
+h2 { letter-spacing: .02em; }
+```
+
 ## 排版细节覆盖
 
 ![ParaFlow 原生设置页](../assets/images/paraflow-settings.png)
@@ -27,7 +42,7 @@ ParaFlow 提供跟随 VS Code 宿主配色以及 5 套离线内置的经典 Typo
 
 | 设置项 | 用途 |
 | --- | --- |
-| `paraflow.theme` | 选择正文主题：`vscode`、`github`、`newsprint`、`night`、`pixyll`、`whitey` |
+| `paraflow.theme` | 选择正文主题：`vscode`、`github`、`newsprint`、`night`、`pixyll`、`whitey`、`custom` |
 | `paraflow.appearance.colorScheme` | 跟随 VS Code（`auto`）、浅色（`light`）或深色（`dark`） |
 | `paraflow.appearance.editorZoom` | 在主题管理页拖动滑条，或在原生设置中输入 80 到 120 的整数。默认 100%，作用于三种视图的正文，工作台大小保持不变 |
 | `paraflow.appearance.fontFamily` | 自定义正文字体族名称；留空时使用当前主题字体 |

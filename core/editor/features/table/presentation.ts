@@ -15,7 +15,7 @@ import type { EditorLinkRuntime } from "../../links/interaction";
 import type { LivePreviewDependencies } from "../../livePreview";
 import type { TableTarget } from "./transaction";
 import { tableContext } from "./context";
-import { editorSearchReveal } from "../../codeMirrorSearch";
+import { editorSearchReveal } from "../../searchReveal";
 import { tableGridPresentation } from "./gridSelectionPresentation";
 import { tableFocus, tableGridSelection } from "./state";
 import { createMarkdownTableView, type MarkdownTableView } from "./tableView";

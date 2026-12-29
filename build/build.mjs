@@ -15,7 +15,8 @@ const coreBuild = await build({
   define: { searchIcons: JSON.stringify(codicons) },
 });
 const hostBuilds = await Promise.all([
-  build({ entryPoints: ['build/mermaid-stage.ts'], outfile: 'dist/mermaid.js', bundle: true, platform: 'browser', format: 'iife', globalName: 'ParaFlowDiagrams', minify: true, target: 'es2022', metafile: true, logLevel: 'info' }),
+  build({ entryPoints: ['build/mathjax.ts'], outfile: 'dist/mathjax.js', bundle: true, platform: 'browser', format: 'iife', globalName: 'ParaFlowMathJax', minify: true, target: 'es2022', metafile: true, logLevel: 'info' }),
+  ...['mermaid', 'graphviz', 'echarts', 'abc'].map(name => build({ entryPoints: ['build/' + name + '-stage.ts'], outfile: 'dist/' + name + '.js', bundle: true, platform: 'browser', format: 'iife', globalName: 'ParaFlowDiagrams', minify: true, target: 'es2022', metafile: true, logLevel: 'info' })),
   build({ entryPoints: ['src/extension/extension.ts'], outfile: 'dist/extension.cjs', bundle: true, platform: 'node', format: 'cjs', external: ['vscode'], target: 'node20', sourcemap: 'external', metafile: true, logLevel: 'info' }),
   build({ entryPoints: ['src/webview/main.ts'], outfile: 'dist/webview.js', bundle: true, platform: 'browser', format: 'iife', target: 'es2022', sourcemap: 'external', metafile: true, logLevel: 'info' }),
 ]);
@@ -46,7 +47,12 @@ packages.set(`${codiconManifest.name}@${codiconManifest.version}`, { directory: 
 // Combine identical notices once, retaining the list of covered packages.
 const notices = new Map();
 for (const [key, {directory, manifest}] of packages) {
-  const files = (await fs.readdir(directory)).filter(name => /^(licen[cs]e|copying|notice)/i.test(name));
+  const files = (await fs.readdir(directory, { withFileTypes: true }))
+    .filter(file => file.isFile() && /^(licen[cs]e|copying|notice)/i.test(file.name))
+    .map(file => file.name);
+  if (manifest.name === 'echarts') files.push('licenses/LICENSE-d3');
+  if (manifest.name === 'abcjs' && files.includes('LICENSE.md') && files.includes('license.js'))
+    files.splice(files.indexOf('license.js'), 1);
   const paths = files.length ? files.map(name => path.join(directory, name))
     : [path.join('vendor/licenses', manifest.name.replaceAll('/', '__') + '.txt')];
   for (const file of paths) {

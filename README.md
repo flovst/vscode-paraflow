@@ -15,7 +15,7 @@ Install [ParaFlow](https://marketplace.visualstudio.com/items?itemName=flovst.pa
 Open a Markdown file, right-click its tab and choose **Reopen Editor With…** → **ParaFlow**. You can also set ParaFlow as the default editor there.
 
 - Press `Enter` to add a [list item](docs/features/EN/lists.en.md). Use `Tab` and `Shift+Tab` to change its level.
-- Drag [table](docs/features/EN/tables.en.md) rows and columns to reorder them. Click a [formula](docs/features/EN/math.en.md) or [Mermaid diagram](docs/features/EN/code-blocks.en.md#mermaid-diagrams) to edit its source.
+- Drag [table](docs/features/EN/tables.en.md) rows and columns to reorder them. Click a [formula](docs/features/EN/math.en.md) or [diagram](docs/features/EN/code-blocks.en.md#diagrams-and-notation) to edit its source.
 - Type `[[` to [find a note or link to a heading](docs/features/EN/inline-and-media.en.md#workspace-wiki-links).
 - Paste, drop or choose files in local and Remote SSH notes. Customize [attachment folders and filenames](docs/features/EN/inline-and-media.en.md#attachments).
 - Press `Ctrl+Shift+O` to [edit a Remote SSH note in your default app](docs/features/EN/views-and-integration.en.md#native-file-sync-input-safety-and-external-open). Saving updates the remote note.

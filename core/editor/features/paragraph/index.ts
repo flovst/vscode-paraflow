@@ -16,7 +16,7 @@ import {
 import { keymap, type EditorView } from "@codemirror/view";
 
 import { htmlSourceModel } from "../../htmlSourceContext";
-import { isMermaidLanguage } from "../../mermaidPreview";
+import { diagramKind } from "../../mermaidPreview";
 import { documentText } from "../../../markdown/documentText";
 import { plainBlockChange } from "../../plainBlockChange";
 import {
@@ -375,7 +375,7 @@ function diagramOrFormulaBoundary(
   const info = node.getChild("CodeInfo");
   return Boolean(
     info &&
-    isMermaidLanguage(state.sliceDoc(info.from, info.to).match(/\S+/)?.[0]),
+    diagramKind(state.sliceDoc(info.from, info.to).match(/\S+/)?.[0]),
   );
 }
 

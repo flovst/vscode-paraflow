@@ -3,6 +3,11 @@ import type { TestResult } from '../shared/sync';
 import { testReadingLink } from './test-links';
 import { testTyping } from './test-typing';
 
+function svgMathText(node: Element) {
+  return [...node.querySelectorAll('svg [data-c], svg text')].map(glyph => glyph.hasAttribute('data-c')
+    ? String.fromCodePoint(parseInt(glyph.getAttribute('data-c')!, 16)) : glyph.textContent).join('').normalize('NFKC');
+}
+
 function measureMathTooltip(editor: HTMLElement) {
   const cm = editor.querySelector('.paraflow-mode-surface:not([hidden]) .cm-editor')!;
   const tip = cm.querySelector<HTMLElement>('.paraflow-math-tooltip');
@@ -12,7 +17,7 @@ function measureMathTooltip(editor: HTMLElement) {
   return {
     source: tip.dataset.mathSource,
     revealed: [...cm.querySelectorAll('.paraflow-math-source-text')].map(el => el.textContent).join(''),
-    rendered: tip.querySelector('.katex-html')?.textContent,
+    rendered: tip.querySelector('.katex-html')?.textContent ?? svgMathText(tip),
     errors: tip.querySelectorAll('.paraflow-math-error').length,
     visible: getComputedStyle(tip).visibility === 'visible' && box.width > 0 && box.height > 0,
     bounds: [box.left, box.top, box.right, box.bottom],
@@ -27,7 +32,7 @@ async function measureMath(editor: HTMLElement, binding: EditorBinding, focus?: 
   const cells = () => [...table.tBodies[0].rows[0].cells];
   if (focus !== undefined) {
     await document.fonts.ready;
-    const other = cells()[2].querySelector('.katex');
+    const other = cells()[2].querySelector('.katex, mjx-container');
     const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     const geometry = () => {
       const row = table.tBodies[0].rows[0];
@@ -41,21 +46,24 @@ async function measureMath(editor: HTMLElement, binding: EditorBinding, focus?: 
     await frame();
     const first = geometry();
     for (let i = 0; i < 4; i++) await frame();
-    return { before, first, settled: geometry(), retained: !!other && cells()[2].querySelector('.katex') === other,
+    return { before, first, settled: geometry(), retained: !!other && cells()[2].querySelector('.katex, mjx-container') === other,
       focused: cells()[0].contains(document.activeElement), revealed: cells()[0].textContent,
       selection: binding.viewState().selection };
   }
-  const vector = cells()[0].querySelector('.katex-html');
+  const vector = cells()[0].querySelector('.katex-html, mjx-container');
+  const jax = !!surface.querySelector('mjx-container');
   return {
+    engine: jax ? 'mathjax' : 'katex',
     reading: !!surface.querySelector('.paraflow-reading'),
     theme: document.body.dataset.contentTheme,
     color: vector && getComputedStyle(vector).color,
-    numbers: surface.querySelectorAll('.eqn-num').length,
+    numbers: surface.querySelectorAll('.eqn-num, [data-mml-node="mlabeledtr"]').length,
     mathOverflow: [...surface.querySelectorAll<HTMLElement>('.paraflow-math-render, .katex-display')]
       .some(el => getComputedStyle(el).overflowX === 'auto' && el.scrollWidth > el.clientWidth),
-    references: [...surface.querySelectorAll('.katex-mathml mtext')].map(node => node.textContent),
-    bold: surface.querySelectorAll('mi[mathvariant="bold"]').length,
-    workspace: cells()[2].querySelector('mi')?.textContent,
+    references: jax ? [...surface.querySelectorAll('.MathJax_ref')].map(svgMathText)
+      : [...surface.querySelectorAll('.katex-mathml mtext')].map(node => node.textContent),
+    bold: surface.querySelectorAll('mi[mathvariant="bold"], mjx-container [data-c="1D431"]').length,
+    workspace: jax ? svgMathText(cells()[2]) : cells()[2].querySelector('mi')?.textContent,
     errors: surface.querySelectorAll('.paraflow-math-error').length,
   };
 }
@@ -200,7 +208,7 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
         result = {
           frames: document.querySelectorAll('iframe').length, loadError: document.body.dataset.mermaidError,
           theme: document.body.dataset.contentTheme,
-          image: image && [image.naturalWidth, image.naturalHeight],
+          alt: image?.alt, image: image && [image.naturalWidth, image.naturalHeight],
           labels: drawing?.documentElement.textContent?.slice(-480), arrows,
           shadow: svg && /filter\s*(?::|=)\s*["']?\s*(?:drop-shadow\(|url\([^)]*shadow)/i.test(svg),
           diagram: svg?.match(/paraflow-diagram-\d+/)?.[0],
@@ -262,6 +270,7 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
           marker: document.body.dataset.marker, selection:binding.viewState().selection, length:source().length,
           memory:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};
       } else if (m.ui.documentLayout) {
+        if (m.ui.sourceMatch) binding.revealSourceRange(m.ui.sourceMatch);
         const scroller = editor.querySelector<HTMLElement>('.cm-scroller');
         if (scroller && typeof m.ui.scrollFraction === 'number')
           scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) * m.ui.scrollFraction;
@@ -359,7 +368,12 @@ export function createTestDriver(editor: HTMLElement, source: () => string,
         }
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
         await settled();
+        const hit = editor.querySelector<HTMLElement>('.paraflow-mode-surface:not([hidden]) .paraflow-source-hit');
+        const hitBox = hit?.getBoundingClientRect();
+        const excerpt = hit?.closest('.reading-search-source');
         result = { text:source(), selection:binding.viewState().selection, focus:document.activeElement?.className,
+          excerptBelowText: excerpt && excerpt.getBoundingClientRect().top >= excerpt.closest('.paraflow-reading')!.getBoundingClientRect().bottom,
+          visibleHit: hitBox?.height && hitBox.top >= 0 && hitBox.bottom <= innerHeight ? hit?.textContent : undefined,
           trackPreview, selectedCompletion: m.ui.completions && editor.querySelector(
             '.paraflow-wiki-completions:not(.cm-tooltip-autocomplete-disabled) li[aria-selected="true"] .cm-completionLabel',
           )?.textContent,

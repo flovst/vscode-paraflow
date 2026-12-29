@@ -1,3 +1,4 @@
+import { searchableDecorations } from "../../searchReveal";
 import {
   Facet,
   EditorSelection,
@@ -479,7 +480,7 @@ export const mathPresentation = StateField.define<{
     return { active, decorations: decorations(tr.state, active) };
   },
   provide: (field) =>
-    EditorView.decorations.from(field, (value) => value.decorations),
+    searchableDecorations(field, (value) => value.decorations),
 });
 
 export function createMathPresentationExtension(): Extension {

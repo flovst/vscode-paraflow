@@ -1,3 +1,4 @@
+import { readAttachmentRange } from './attachment-range';
 import { createTestDriver } from './test-driver';
 import type { ParaFlowMode, ViewPosition } from '../shared/modes';
 import { DocumentSync, isHostCommand, mapSelection, type ClientMessage, type Draft, type Snapshot, type HostCommand } from '../shared/sync';
@@ -95,14 +96,47 @@ const views = new ModeViews(editor, ParaFlowEditor, session, report,
     completeWiki = resolve;
     vscode.postMessage({ type: 'wikiSearch', id: ++searchId, query });
   }));
+interface AppearanceMessage { theme: string; settings: Record<string, unknown> }
+let latestAppearance: AppearanceMessage | undefined;
+let mathJax: Promise<void> | undefined;
+function receiveAppearance(message: AppearanceMessage) {
+  // A later settings update can arrive before composition or MathJax has settled.
+  // The immutable ZIP's CSS is sent only on first use in this panel.
+  if (message.theme === 'custom' && latestAppearance?.theme === 'custom' &&
+      message.settings['appearance.customTheme'] === latestAppearance.settings['appearance.customTheme'])
+    message.settings['appearance.themeCSS'] ??= latestAppearance.settings['appearance.themeCSS'];
+  latestAppearance = message;
+  const apply = () => {
+    if (message !== latestAppearance) return;
+    // Composition may still be waiting for the host's edit receipt.
+    if (pendingInput.composing || deferredAppearance) deferredAppearance = message;
+    else applyAppearance(message);
+  };
+  if (message.settings['math.engine'] !== 'mathjax') return apply();
+  mathJax ??= new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script');
+    script.nonce = document.querySelector<HTMLScriptElement>('script[nonce]')!.nonce;
+    script.src = document.body.dataset.mathjax!;
+    script.onload = () => resolve();
+    script.onerror = () => reject(Error('Could not load MathJax.'));
+    document.head.append(script);
+  });
+  void mathJax.then(apply, error => {
+    mathJax = undefined;
+    if (message !== latestAppearance) return;
+    report(error);
+    apply();
+  });
+}
 let lastAppearance = '';
-function applyAppearance(message: {theme: string; settings: Record<string,unknown>}) {
-  const signature = JSON.stringify(message.settings);
+function applyAppearance(message: AppearanceMessage) {
+  const { ['appearance.themeCSS']: _css, ...settings } = message.settings;
+  const signature = JSON.stringify([message.theme, settings]);
   if (signature === lastAppearance) return;
   ParaFlowEditor.configureAppearance(message.theme, message.settings);
   lastAppearance = signature;
 }
-let deferredAppearance: { theme: string; settings: Record<string, unknown> } | undefined;
+let deferredAppearance: AppearanceMessage | undefined;
 const pendingInput = retainPendingInput(editor, () => ({ source: editText, ...(binding?.viewState().selection ?? { anchor: 0, head: 0 }) }), message => vscode.postMessage(message), {
   start: () => sync.hold(),
   end: () => { void (async () => {
@@ -169,12 +203,13 @@ window.addEventListener('message', event => {
     else if (m.type === 'pickAttachment' && mode !== 'ReadingView') ParaFlowEditor.transfers.pick();
     else if (m.type === 'attached') ParaFlowEditor.transfers.complete(m);
     else if (m.type === 'attachmentChanged') ParaFlowEditor.transfers.refresh(m.href);
-    else if (m.type === 'wikiResults' && m.id === searchId) { completeWiki?.(m.items); completeWiki = undefined; }
-    else if (m.type === 'appearance') {
-      // The previous composition may still be waiting for the host's edit receipt.
-      if (pendingInput.composing || deferredAppearance) deferredAppearance = m;
-      else applyAppearance(m);
+    else if (m.type === 'readAttachment') {
+      void readAttachmentRange(m).then(
+        data => vscode.postMessage({ type: 'attachmentBytes', id: m.id, data }),
+        error => vscode.postMessage({ type: 'attachmentBytes', id: m.id, error: String(error) }));
     }
+    else if (m.type === 'wikiResults' && m.id === searchId) { completeWiki?.(m.items); completeWiki = undefined; }
+    else if (m.type === 'appearance') receiveAppearance(m);
     else if (m.type === 'initialMode') { mode = restored?.mode && m.mode === 'LivePreview' && !m.view ? restored.mode : m.mode; initialView = m.view ?? restored?.view; }
     else if (m.type === 'switchMode') void switchMode(m.mode).catch(error =>
       vscode.postMessage({ type: 'modeRejected', requestId: m.requestId, error: String(error) }));
@@ -196,6 +231,14 @@ window.addEventListener('message', event => {
     else if (m.type === 'invoke' && isHostCommand(m.command)) void hostCommand(m.command).catch(report);
     else if (m.type === 'focus') void binding?.focus().catch(report);
     else if (m.type === 'navigateFragment') binding?.navigateFragment?.(m.fragment);
+    else if (m.type === 'navigateSource') {
+      // A range belongs to the host snapshot, never to an uncommitted draft.
+      if (!binding || m.version !== sync.base?.version || sync.pending || sync.dirty || sync.conflict ||
+          pendingInput.composing || switching) return;
+      if (m.view) binding.restoreViewState(m.view);
+      else binding.revealSourceRange(m.selection ?? m.preview);
+      if (!m.preserveFocus) void binding.focus().catch(report);
+    }
     else if (m.type === 'find') binding?.toggleFind();
     else if (m.type === 'flush' && !m.requestId) requestFocusFlush();
     else if (m.type === 'flush') void flushInput(m.requestId).catch(error => {

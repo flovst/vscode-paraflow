@@ -1,3 +1,5 @@
+import { editorSearchReveal, searchableDecorations } from "../../searchReveal";
+import { diagramKind } from "../../mermaidPreview";
 import {
   Facet,
   MapMode,
@@ -443,6 +445,13 @@ const scrollMeasure = ViewPlugin.fromClass(
     }
   },
 );
+// A projected first row starts on the opening fence. Exposing just that
+// marker would leave the code background on the wrong line.
+function hitsFence(block: CodeBlock, hit: CodeRange) {
+  return (block.opening && hit.from <= block.opening.line.to && hit.to > block.opening.line.from) ||
+    (block.closing && hit.from < block.closing.line.to && hit.to >= block.closing.line.from);
+}
+
 function decorations(state: EditorState): {
   body: DecorationSet;
   clips: DecorationSet;
@@ -450,6 +459,7 @@ function decorations(state: EditorState): {
   const model = codeContext(state);
   if (!model) return { body: Decoration.none, clips: Decoration.none };
   const options = state.facet(codeBlockOptions);
+  const hit = state.field(editorSearchReveal, false);
   const draft = codeDraftAt(state);
   const lists = listContext(state)?.model ?? null;
   const callouts = calloutContext(state);
@@ -482,6 +492,7 @@ function decorations(state: EditorState): {
       );
       return;
     }
+    if (hit && hitsFence(block, hit)) return;
     const previous = model.blocks[index - 1];
     if (
       block.closing &&
@@ -505,7 +516,7 @@ function decorations(state: EditorState): {
     const language = block.language
       ? model.source.sliceString(block.language.from, block.language.to)
       : "";
-    const mermaid = language.toLowerCase() === "mermaid";
+    const diagram = diagramKind(language);
     const count = Math.max(1, block.rows.length);
     const digits = String(count).length;
     const first = block.rows[0];
@@ -535,7 +546,7 @@ function decorations(state: EditorState): {
         : "0px";
       ranges.push(
         Decoration.line({
-          class: `paraflow-code-row${path.length === 0 ? " paraflow-code-top-level" : ""}${mermaid ? " paraflow-mermaid-source" : ""}${number === 1 ? " paraflow-code-first" : ""}${number === count ? " paraflow-code-last" : ""}${options.wordWrap ? " paraflow-code-wrap" : " paraflow-code-nowrap"}`,
+          class: `paraflow-code-row${path.length === 0 ? " paraflow-code-top-level" : ""}${diagram ? " paraflow-mermaid-source" : ""}${number === 1 ? " paraflow-code-first" : ""}${number === count ? " paraflow-code-last" : ""}${options.wordWrap ? " paraflow-code-wrap" : " paraflow-code-nowrap"}`,
           attributes: {
             "data-code-block": String(block.syntax.from),
             "data-code-line": String(number),
@@ -644,7 +655,11 @@ const presentation = StateField.define<{
 }>({
   create: decorations,
   update(value, tr) {
+    const before = tr.startState.field(editorSearchReveal, false);
+    const after = tr.state.field(editorSearchReveal, false);
     return codeContext(tr.startState) !== codeContext(tr.state) ||
+      (before !== after && codeContext(tr.state)?.blocks.some(block =>
+        (before && hitsFence(block, before)) || (after && hitsFence(block, after)))) ||
       codeDraftAt(tr.startState) !== codeDraftAt(tr.state) ||
       tr.startState.field(scrollOffsets, false) !==
         tr.state.field(scrollOffsets) ||
@@ -659,7 +674,7 @@ const presentation = StateField.define<{
   },
   provide: (field) => [
     // Token marks must stay inside the shared scrolling body wrapper.
-    Prec.lowest(EditorView.decorations.from(field, (value) => value.body)),
+    Prec.lowest(searchableDecorations(field, (value) => value.body)),
     EditorView.outerDecorations.from(field, (value) => value.clips),
   ],
 });

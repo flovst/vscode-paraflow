@@ -21,6 +21,8 @@ if (installed.status !== 0) throw new Error('VSIX installation failed.');
 process.env.PARAFLOW_EXTENSION_PATH = path.join(extensions, `flovst.paraflow-${manifest.version}`);
 // Check the installed payload, since packaging rewrites Marketplace links.
 const read = (file, encoding) => fs.readFile(path.join(process.env.PARAFLOW_EXTENSION_PATH, file), encoding);
+const installedManifest = JSON.parse(await read('package.json', 'utf8'));
+assert.equal(installedManifest.enabledApiProposals, undefined, 'the release VSIX uses the stable API');
 assert.deepEqual(await read(manifest.icon), await fs.readFile(manifest.icon));
 const assets = 'docs/features/assets/';
 for (const [file, lang] of [['README.md', 'en'], ['README.zh.md', 'zh']]) {
@@ -52,5 +54,6 @@ assert.match(fonts, /\.woff/);
 for (const [, font] of fonts.matchAll(/url\(["']?([^"')]+\.woff2?)/g))
   assert.ok((await read('dist/themes/' + font)).length, font);
 await read('dist/themes/NOTICE.txt');
+for (const format of ['mermaid', 'graphviz', 'echarts', 'abc', 'mathjax']) await read('dist/' + format + '.js');
 process.env.PARAFLOW_EXTENSIONS_DIR = extensions;
 await import('./test-host.mjs');

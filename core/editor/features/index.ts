@@ -1,5 +1,5 @@
 import type { Extension } from "@codemirror/state";
-import type { MermaidPreviewRenderer } from "../mermaidPreview";
+import type { DiagramRenderer } from "../mermaidPreview";
 import {
   DEFAULT_EDITOR_BLOCK_DISPLAY,
   type EditorBlockDisplaySettings,
@@ -35,7 +35,7 @@ import {
   createCodeBlockEditingExtension,
 } from "./codeBlock";
 import { createCodeBlockPresentationExtension } from "./codeBlock/presentation";
-import { createMermaidLiveExtension } from "./codeBlock/mermaidPreview";
+import { createDiagramLiveExtension } from "./codeBlock/mermaidPreview";
 import { createCodeLanguageControlExtension } from "./codeBlock/languageControl";
 import { createCodeBlockHighlightExtension } from "./codeBlock/highlight";
 import { createMathCommonExtension, createMathEditingExtension } from "./math";
@@ -59,7 +59,7 @@ export function editorFeatures(
   mode: "source" | "live",
   onError: (error: unknown) => void,
   preview: LivePreviewDependencies = { imageUri: () => undefined },
-  mermaid?: MermaidPreviewRenderer,
+  diagram?: DiagramRenderer,
   blockDisplay: EditorBlockDisplaySettings = DEFAULT_EDITOR_BLOCK_DISPLAY,
 ): Extension {
   if (mode === "source")
@@ -99,8 +99,8 @@ export function editorFeatures(
     createCalloutLiveExtension(onError),
     createCodeBlockEditingExtension(onError),
     createCodeBlockPresentationExtension(),
-    mermaid && blockDisplay.mermaidPreview
-      ? createMermaidLiveExtension(mermaid)
+    diagram && blockDisplay.mermaidPreview
+      ? createDiagramLiveExtension(diagram)
       : [],
     createCodeBlockHighlightExtension(),
     createCodeLanguageControlExtension(onError),

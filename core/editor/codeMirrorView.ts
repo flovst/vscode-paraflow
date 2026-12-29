@@ -13,6 +13,7 @@ import {
 } from "@codemirror/commands";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import {
+  openSearchPanel,
   searchKeymap,
   selectSelectionMatches,
   findNext,
@@ -187,11 +188,11 @@ import { getL10nId } from "../utils/locale";
 import {
   createEditorSearchPanel,
   editorSearchSelectionScope,
-  editorSearchReveal,
   openEditorFind,
   toggleEditorFind,
   openEditorReplace,
 } from "./codeMirrorSearch";
+import { editorSearchReveal } from "./searchReveal";
 import {
   planHeadingLevel,
   type HeadingLevel,
@@ -238,6 +239,7 @@ export interface CodeMirrorViewBinding extends SourceEditorBinding {
   outline?: EditorOutlineSource;
   focus(isCurrent?: () => boolean): Promise<void>;
   navigateFragment(fragment: string): void;
+  revealSourceRange(target: number | { anchor: number; head: number }): void;
   prepareToLeave(): void | Promise<void>;
   whenInputSettled(): void | Promise<void>;
   restoreEditingSelection(
@@ -326,7 +328,7 @@ export interface CodeMirrorViewDependencies {
   hostExtensions?: import("@codemirror/state").Extension;
   /** Host experiment: leave search shortcuts to VS Code's webview find widget. */
   nativeFind?: boolean;
-  renderMermaid?: import("./mermaidPreview").MermaidPreviewRenderer;
+  renderDiagram?: import("./mermaidPreview").DiagramRenderer;
   editorDisplay?: EditorDisplayPreference;
   confirmMerge?: () => boolean;
   links?: EditorLinkDependencies;
@@ -841,7 +843,7 @@ export function mountCodeMirrorView(
       mode,
       onError,
       dependencies.livePreview,
-      dependencies.renderMermaid,
+      dependencies.renderDiagram,
       blockSettings,
     ),
     mode === "live" ? [tableEditing, createDocumentTailExtension()] : [],
@@ -1041,7 +1043,11 @@ export function mountCodeMirrorView(
             ]),
         ...defaultKeymap,
         ...historyKeymap,
-        ...(dependencies.nativeFind ? [] : searchKeymap.filter(({ run }) => run !== selectSelectionMatches)),
+        // The host handles plain Ctrl/Cmd+F. CM can also match Mod-f to a
+        // shifted lowercase "f", which belongs to VS Code workspace search.
+        ...(dependencies.nativeFind ? [] : searchKeymap.filter(
+          ({ run }) => run !== selectSelectionMatches && run !== openSearchPanel,
+        )),
       ]),
       // Leave reverse Tab traversal to CodeMirror's explicit tab-focus mode.
       Prec.lowest(
@@ -1474,6 +1480,23 @@ export function mountCodeMirrorView(
   return {
     outline: editorOutline.outline,
     navigateFragment: goToFragment,
+    revealSourceRange(target) {
+      if (destroyed || view.composing) return;
+      cancelScrollRestore();
+      outlineScroll.cancel();
+      outlineJump = undefined;
+      if (typeof target === "number") {
+        view.dispatch({ effects: EditorView.scrollIntoView(target, { y: "center" }) });
+        return;
+      }
+      const range = EditorSelection.range(target.anchor, target.head);
+      view.dispatch({
+        selection: EditorSelection.create([range]),
+        effects: EditorView.scrollIntoView(range, { y: "center" }),
+        userEvent: "select.search.host",
+        annotations: Transaction.addToHistory.of(false),
+      });
+    },
     async focus(isCurrent) {
       if (!destroyed) await inputHandoff.focus(isCurrent);
     },

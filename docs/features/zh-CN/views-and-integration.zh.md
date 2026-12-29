@@ -48,6 +48,7 @@ ParaFlow 在同一个 VS Code 标签页内提供三种无缝切换的视图，�
 [视频版](../assets/videos/views/search-and-themes.mp4)
 
 - 按 `Ctrl+F` 查找 Markdown 源码，用 `Enter` 跳到匹配项。支持区分大小写和正则表达式，编辑时还可以替换。三种视图都可以查找注释、折叠的 Callout 和表格中的内容。跳到表格时会临时显示源码，离开后恢复预览。
+- 搜索结果在 VS Code 文本编辑器中打开时，保留选区，按 `F1` 运行 `ParaFlow: LivePreview`。ParaFlow 会高亮同一处文字，命中链接地址时会展开对应源码。
 - **复制与粘贴**：LivePreview 默认采用 `smart` 智能粘贴以保留富文本/Markdown 结构，SourceMode 默认采用 `exact` 精确纯文本粘贴；两者均可在设置中单独切换。
 
 ## 原生文件协同、输入保护与外部打开

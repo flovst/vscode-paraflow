@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import assert from 'node:assert/strict';
 
 export async function testMermaid(api: any, root: vscode.Uri, waitFor: (f: () => boolean | Promise<boolean>, name: string) => Promise<void>) {
-  const file = vscode.Uri.joinPath(root, 'Diagrams.md'), key = file.toString();
+  let file = vscode.Uri.joinPath(root, 'Diagrams.md'), key = file.toString();
   const fence = String.fromCharCode(96).repeat(3);
   const code = 'flowchart LR\n  A[Markdown source] --> B[Live Preview]\n  A --> D[终点]\n  C[起点] --> B\n  C --> D';
   const original = ['# Diagrams', '', fence + 'mermaid', code, fence, '', 'After'].join('\n');
@@ -97,6 +97,50 @@ export async function testMermaid(api: any, root: vscode.Uri, waitFor: (f: () =>
     assert.deepEqual(mounted().errors, []);
     console.log('MERMAID HOST PASS: light/dark, three modes, edit, recovery from errors and saved file.');
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    for (const [language, label, sample, token] of [
+      ['dot', 'Graphviz', 'digraph { A -> B }', 'digraph'],
+      ['echarts', 'ECharts', '{"xAxis":{"data":["A","B"]},"yAxis":{},"series":[{"type":"bar","data":[3,5]}]}', '{'],
+      ['abc', 'ABC', 'X:1\nT:Exercise\nM:4/4\nL:1/4\nK:C\nC D E F|', 'K:'],
+    ]) {
+      file = vscode.Uri.joinPath(root, language + '-preview.md');
+      key = file.toString();
+      const text = ['# ' + label, '', fence + language, sample, fence, '', 'End'].join('\n');
+      await vscode.workspace.fs.writeFile(file, Buffer.from(text));
+      await open();
+      const rendered = async () => {
+        let info;
+        try {
+          await waitFor(async () => {
+            info = await diagram();
+            return info.alt === label && info.image?.[0] > 16 && info.image[1] > 16;
+          }, label + ' image');
+        } catch (error) { console.log('DIAGRAM LAST', label, info, mounted()); throw error; }
+        assert.equal((await diagram()).frames, 1, 'only the requested renderer is loaded');
+      };
+      await rendered();
+      await mode('paraflow.reading', 'ReadingView');
+      await rendered();
+      assert.equal((await diagram()).source, sample);
+      await mode('paraflow.source', 'SourceMode');
+      assert.equal((await diagram()).image, null);
+      await mode('paraflow.live', 'LivePreview');
+      await diagram('click');
+      await waitFor(async () => (await diagram()).companion, label + ' click to edit');
+      const index = text.indexOf(token, text.indexOf(sample));
+      await edit({ position: index, selectionEnd: index + token.length, input: '!' });
+      await waitFor(async () => !!(await diagram()).error?.includes(label), label + ' shows a syntax error');
+      await edit({ position: index, selectionEnd: index + 1, input: token });
+      await rendered();
+      await edit({ position: 0 });
+      await rendered();
+      assert.equal((await diagram()).text, text);
+      assert.deepEqual(mounted().errors, []);
+      await vscode.commands.executeCommand('workbench.action.files.save');
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      await waitFor(() => !mounted(), label + ' closed');
+      assert.equal(Buffer.from(await vscode.workspace.fs.readFile(file)).toString(), text);
+      console.log('DIAGRAM PASS', language);
+    }
   } finally {
     await setWorkbench(savedWorkbench);
     await theme(saved);

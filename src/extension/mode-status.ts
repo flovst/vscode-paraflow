@@ -3,7 +3,9 @@ import { modes, toggleMode, type ParaFlowMode, type ViewPosition } from '../shar
 import { StatisticsCache, StatisticsRefresh } from '../shared/statistics';
 import { statisticUnits, type StatusMenu, type StatusMenuAction } from '../shared/status-menu';
 import { documentSource } from './document-source';
-interface PanelState { document: vscode.TextDocument; mode: ParaFlowMode; contentFocus: boolean; formatFocus: boolean; mounted: boolean; view?: ViewPosition; selectedText?: string }
+import { sourceSelection, type SourceNavigation } from './navigation';
+
+interface PanelState { document: vscode.TextDocument; mode: ParaFlowMode; contentFocus: boolean; formatFocus: boolean; mounted: boolean; view?: ViewPosition; selectedText?: string; navigation?: SourceNavigation }
 const modeCommand = { LivePreview: 'paraflow.live', ReadingView: 'paraflow.reading', SourceMode: 'paraflow.source' };
 const metrics = ['minutes', 'lines', 'words', 'characters'] as const;
 const setMetricCommand = 'paraflow.setStatistic';
@@ -45,7 +47,8 @@ export class ModeStatus {
           this.counts.defer(active.panel);
       }),
       vscode.workspace.onDidCloseTextDocument(d => this.cache.delete(d.uri.toString())));
-    for (const mode of modes) this.command(modeCommand[mode], () => this.switch(mode));
+    for (const mode of modes) this.command(modeCommand[mode], () =>
+      mode === 'LivePreview' && !this.active() ? this.openSelection() : this.switch(mode));
     this.command('paraflow.toggleSource', () => { const a = this.active(); return a && this.switch(toggleMode(a.mode, 'source')); });
     this.command('paraflow.toggleReading', () => { const a = this.active(); return a && this.switch(toggleMode(a.mode, 'reading')); });
     this.command('paraflow.chooseMode', () => this.openMenu('mode'));
@@ -145,6 +148,23 @@ export class ModeStatus {
     const uri = tab.input.uri.toString();
     const entry = [...this.panels].find(([panel, state]) => panel.viewColumn === tab.group.viewColumn && state.document.uri.toString() === uri);
     return entry && { document: entry[1].document, mode: entry[1].mode, panel: entry[0] };
+  }
+  private async openSelection() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.selection.isEmpty || editor.document.languageId !== 'markdown' ||
+        !/\.(?:md|markdown)$/i.test(editor.document.uri.path)) return;
+    const { document, viewColumn } = editor;
+    const { version, uri } = document;
+    const selection = sourceSelection(document, editor.selection);
+    await vscode.commands.executeCommand('vscode.openWith', uri, 'paraflow.editor', { viewColumn, preview: false });
+    const active = this.active();
+    if (active?.document !== document || active.panel.viewColumn !== viewColumn) return;
+    const { panel } = active;
+    await this.until(panel, () => !!this.panels.get(panel)?.mounted);
+    if (this.active()?.panel !== panel) return;
+    await this.switch('LivePreview');
+    if (this.active()?.panel === panel && document.version === version)
+      await panel.webview.postMessage({ type: 'navigateSource', version, selection });
   }
   async switch(mode: ParaFlowMode) {
     const active = this.active(); if (!active || mode === active.mode) return;

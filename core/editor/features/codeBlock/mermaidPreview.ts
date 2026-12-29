@@ -2,9 +2,9 @@ import { Prec, StateField, type EditorState } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { containerPresentation } from "../../containerPresentation";
 import {
-  paintMermaid,
-  isMermaidLanguage,
-  type MermaidPreviewRenderer,
+  paintDiagram,
+  diagramKind, diagramLabels, type DiagramKind,
+  type DiagramRenderer,
 } from "../../mermaidPreview";
 import { calloutContext } from "../callout/context";
 import { listContext } from "../structuredList/context";
@@ -13,33 +13,35 @@ import { codeBodyText } from "./sourceModel";
 import { codeBlockOptions } from "./state";
 import { CODE_BLOCK_STYLE } from "./styles";
 
-class MermaidCaption extends WidgetType {
+class DiagramCaption extends WidgetType {
+  constructor(readonly kind: DiagramKind) { super(); }
   toDOM(view: EditorView) {
     const caption = view.dom.ownerDocument!.createElement("span");
     caption.className = "paraflow-mermaid-caption";
-    caption.textContent = "Mermaid </>";
+    caption.textContent = diagramLabels[this.kind] + " </>";
     caption.setAttribute("aria-hidden", "true");
     return caption;
   }
 }
 
-class MermaidPreview extends WidgetType {
+class DiagramPreview extends WidgetType {
   constructor(
     readonly source: string,
+    readonly kind: DiagramKind,
     readonly bodyFrom: number,
     readonly blockFrom: number,
     readonly geometry: ReturnType<typeof containerPresentation>,
     readonly nested: boolean,
     readonly editing: boolean,
     readonly languageAtBottom: boolean,
-    readonly render: MermaidPreviewRenderer,
+    readonly render: DiagramRenderer,
   ) {
     super();
   }
 
-  eq(other: MermaidPreview) {
+  eq(other: DiagramPreview) {
     return (
-      this.source === other.source &&
+      this.source === other.source && this.kind === other.kind &&
       this.bodyFrom === other.bodyFrom &&
       this.blockFrom === other.blockFrom &&
       this.nested === other.nested &&
@@ -69,7 +71,7 @@ class MermaidPreview extends WidgetType {
     button.dataset.codeBlock = String(this.blockFrom);
     button.toggleAttribute("data-mermaid-nested", this.nested);
     button.style.cssText = `${this.geometry.style};${this.geometry.railStyle}`;
-    button.setAttribute("aria-label", "Mermaid");
+    button.setAttribute("aria-label", diagramLabels[this.kind]);
     const code = document.createElement("code");
     code.textContent = this.source;
     button.append(code);
@@ -85,7 +87,7 @@ class MermaidPreview extends WidgetType {
     return button;
   }
 
-  updateDOM(panel: HTMLElement, view: EditorView, previous: MermaidPreview) {
+  updateDOM(panel: HTMLElement, view: EditorView, previous: DiagramPreview) {
     if (
       !this.editing ||
       !previous.editing ||
@@ -93,7 +95,7 @@ class MermaidPreview extends WidgetType {
     )
       return false;
     this.updatePanel(panel);
-    if (this.source !== previous.source)
+    if (this.source !== previous.source || this.kind !== previous.kind)
       this.renderImage(view, panel.firstElementChild as HTMLElement);
     return true;
   }
@@ -106,7 +108,7 @@ class MermaidPreview extends WidgetType {
   }
 
   private renderImage(view: EditorView, output: HTMLElement) {
-    paintMermaid(output, this.render, this.source, image => {
+    paintDiagram(output, this.render, this.kind, this.source, image => {
       if (image) {
         image.draggable = false;
         image.addEventListener("load", () => view.requestMeasure(), {
@@ -117,7 +119,7 @@ class MermaidPreview extends WidgetType {
         const status = output.ownerDocument!.createElement("span");
         status.setAttribute("role", "status");
         status.textContent = output.ownerDocument.documentElement.lang.startsWith("zh")
-          ? "无法预览 Mermaid，请检查图表语法" : "Unable to preview Mermaid. Check the diagram syntax.";
+          ? `无法预览 ${diagramLabels[this.kind]}，请检查语法` : `Unable to preview ${diagramLabels[this.kind]}. Check the syntax.`;
         output.replaceChildren(status);
       }
       view.requestMeasure();
@@ -125,7 +127,7 @@ class MermaidPreview extends WidgetType {
   }
 }
 
-export function createMermaidLiveExtension(render: MermaidPreviewRenderer) {
+export function createDiagramLiveExtension(render: DiagramRenderer) {
   const decorations = (state: EditorState) => {
     const model = codeContext(state);
     if (!model) return Decoration.none;
@@ -134,16 +136,9 @@ export function createMermaidLiveExtension(render: MermaidPreviewRenderer) {
     const { languagePosition } = state.facet(codeBlockOptions);
     return Decoration.set(
       model.blocks.flatMap((block, index) => {
-        if (
-          !block.language ||
-          !block.opening ||
-          !block.closing ||
-          !block.rows.length ||
-          !isMermaidLanguage(
-            model.source.sliceString(block.language.from, block.language.to),
-          )
-        )
-          return [];
+        if (!block.language || !block.opening || !block.closing || !block.rows.length) return [];
+        const kind = diagramKind(model.source.sliceString(block.language.from, block.language.to));
+        if (!kind) return [];
         const { from } = block.opening.line;
         const { to } = block.closing.line;
         const editing = state.selection.ranges.some(
@@ -159,8 +154,9 @@ export function createMermaidLiveExtension(render: MermaidPreviewRenderer) {
           callouts,
           to,
         );
-        const widget = new MermaidPreview(
+        const widget = new DiagramPreview(
           codeBodyText(model, index),
+          kind,
           first.body.from,
           block.syntax.from,
           geometry,
@@ -177,7 +173,7 @@ export function createMermaidLiveExtension(render: MermaidPreviewRenderer) {
           }).range(to);
           if (languagePosition === "top-right") return [companion];
           return [
-            Decoration.widget({ widget: new MermaidCaption(), side: -4 }).range(
+            Decoration.widget({ widget: new DiagramCaption(kind), side: -4 }).range(
               first.partialTab?.from ?? first.body.from,
             ),
             companion,
