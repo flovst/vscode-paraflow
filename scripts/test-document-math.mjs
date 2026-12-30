@@ -131,6 +131,18 @@ try {
   for(const root of roots) assert.equal(root.querySelectorAll('tbody .paraflow-math-error').length,2);
   core.configureAppearance('github', config);
   checkBoth('double-struck', 'A');
+  // A tooltip measurement queued in LivePreview can run in SourceMode.
+  await live.focus();
+  const caret = text.indexOf('myvec{x}');
+  live.restoreViewState({ ...live.viewState(), selection: { anchor: caret, head: caret } });
+  live.setMode('source');
+  // CodeMirror reports failed frame callbacks to the window console.
+  const report = w.console.error;
+  w.console.error = onError;
+  await new Promise(resolve => w.requestAnimationFrame(resolve));
+  w.console.error = report;
+  assert.deepEqual(errors, [], 'detached math tools must not read LivePreview fields');
+  live.setMode('live');
   assert.equal(text, current);
   assert.equal(revision, 1, 'display settings never edit Markdown');
   assert.deepEqual(errors, []);

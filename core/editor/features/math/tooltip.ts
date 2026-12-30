@@ -180,7 +180,8 @@ export function createMathTooltipExtension(): Extension {
             key: this,
             read: () => ({
               state: this.view.state,
-              value: mathTooltipAt(this.view),
+              // Source mode may have removed the plugin before this frame.
+              value: this.alive ? mathTooltipAt(this.view) : null,
             }),
             write: ({ state, value }) => {
               // CodeMirror's measurement write phase is still updating the view.
