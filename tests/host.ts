@@ -49,7 +49,7 @@ export async function run() {
     console.error('Host timeout', label, api.modeStatus(), api.editorStatus());
     assert.fail(label);
   };
-  if (process.env.PARAFLOW_STRESS) { await stress(api,root); return; }
+  if (process.env.PARAFLOW_STRESS) { await stress(api,root,waitFor); return; }
   if (process.env.PARAFLOW_TEST_TYPING) { await testTyping(api,root,waitFor); return; }
   if (process.env.PARAFLOW_MODES_ONLY) { await testModes(api,root,waitFor); return; }
   if (process.env.PARAFLOW_LINKS_ONLY) { await testLinks(api,root,waitFor); return; }

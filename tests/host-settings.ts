@@ -350,29 +350,37 @@ export async function testSettingsAndExternal(api: any, root: vscode.Uri, wait: 
   console.log('SETTINGS HOST PASS: live updates, reset, selection, 3 modes, deferred save, exclusive copy');
 }
 
-export async function stress(api:any, root:vscode.Uri) {
+export async function stress(api:any, root:vscode.Uri, wait: (f:()=>boolean, label:string)=>Promise<void>) {
   // Exercise fresh Webviews without retaining many large documents.
   const cycle = process.env.PARAFLOW_STRESS === 'cycle';
   const count = cycle ? 32 : 3;
-  const source=Array.from({length:cycle ? 50 : 100000},(_,i)=>'Paragraph '+i).join('\n');
+  const initial = api.modeStatus().uri;
+  const panels = api.editorStatus().length;
+  const body=Array.from({length:cycle ? 50 : 100000},(_,i)=>'Paragraph '+i).join('\n');
   const memory=()=>Math.round(process.memoryUsage().rss/1048576);
   console.log('STRESS initial host RSS MiB',memory());
   for(let i=1;i<=count;i++){
     const uri=vscode.Uri.joinPath(root,'stress-'+i+'.md'), key=uri.toString();
+    // Equal lengths make a stale document distinguishable only by its content.
+    const source = cycle ? `Note ${String(i).padStart(2,'0')}\n${body}` : body;
     await vscode.workspace.fs.writeFile(uri,Buffer.from(source));
     const start=performance.now();
     await vscode.commands.executeCommand('vscode.openWith',uri,'paraflow.editor', {preview:false});
     const current=()=>api.editorStatus().find((s:any)=>s.uri===key);
     while (!current()?.mounted && !current()?.errors.length && performance.now()-start<(cycle ? 15000 : 90000))
       await new Promise(resolve=>setTimeout(resolve,100));
-    assert.ok(current()?.mounted,JSON.stringify(current()));
+    assert.ok(current()?.mounted,`Mount failed for ${key}: ${JSON.stringify(api.editorStatus())}`);
     const data=JSON.parse(await api.testDocument(key,{settings:true}));
     assert.equal(data.length,source.length);
     assert.deepEqual(current().errors,[]);
     console.log('STRESS',JSON.stringify({tabs:i,panels:api.editorStatus().length,ms:Math.round(performance.now()-start),hostRSSMiB:memory(),webHeap:data.memory,length:data.length}));
     if (cycle) {
       assert.equal(api.modeStatus().uri, key);
+      assert.equal(api.editorStatus().length, panels + 1);
+      assert.equal(JSON.parse(await api.testDocument(key)).text, source, key);
       await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      await wait(() => !current() && api.editorStatus().length === panels && api.modeStatus().uri === initial,
+        `Dispose ${key} and restore ${initial}`);
     }
   }
 }

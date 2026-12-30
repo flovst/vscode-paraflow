@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.6
 
 - Open a selection from VS Code’s Markdown text editor in LivePreview, including matches inside link destinations.
 - Choose MathJax for formulas in both previews or keep the default KaTeX renderer.

@@ -58,7 +58,7 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 class ParaFlowProvider implements vscode.CustomTextEditorProvider {
-  readonly status = new Map<vscode.WebviewPanel, { uri: string; mounted: boolean; errors: string[]; pendingFragment: string }>();
+  readonly status = new Map<vscode.WebviewPanel, { uri: string; ready: boolean; mounted: boolean; errors: string[]; pendingFragment: string }>();
   readonly modes: ModeStatus;
   private readonly external: ExternalEditors;
   readonly wiki = new WorkspaceWiki();
@@ -267,7 +267,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
       if (!recoveryFailed) void vscode.window.showErrorMessage(`ParaFlow 未完成输入副本保存失败，请先完成输入并保存：${String(error)}`);
       recoveryFailed = true;
     };
-    const state = { uri: key, mounted: false, errors: [] as string[], pendingFragment: document.uri.fragment };
+    const state = { uri: key, ready: false, mounted: false, errors: [] as string[], pendingFragment: document.uri.fragment };
     this.status.set(panel, state);
     const modeState = this.modes.register(panel, document);
     const viewListener = panel.onDidChangeViewState(() => {
@@ -306,7 +306,7 @@ class ParaFlowProvider implements vscode.CustomTextEditorProvider {
         if (m.error) waiter?.reject(Error(m.error)); else waiter?.resolve(m.text);
         return;
       }
-      if (m.type === 'ready') { this.appliedTheme.delete(panel); this.sendSettings(panel, document); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
+      if (m.type === 'ready') { state.ready = true; this.appliedTheme.delete(panel); this.sendSettings(panel, document); void webview.postMessage({ type: 'initialMode', mode: modeState.mode, view: modeState.view }); void publish(); return; }
       if (m.type === 'statusMenuAction') { void this.modes.acceptMenu(panel, m).catch(error => vscode.window.showErrorMessage(String(error))); return; }
       if (m.type === 'contentFocus') { this.modes.setFocus(panel, m.focused === true, m.format === true); return; }
       if (m.type === 'modeRejected') {
